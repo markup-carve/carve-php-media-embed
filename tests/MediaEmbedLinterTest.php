@@ -32,6 +32,9 @@ class MediaEmbedLinterTest extends TestCase
     public static function cases(): array
     {
         return [
+            'leaf provider id embeds' => ['::youtube[dQw4w9WgXcQ]', []],
+            'leaf catchall URL no provider knows' => ['::media[https://example.com/clip]', [MediaEmbedLinter::RULE_UNRESOLVED]],
+            'leaf names no media' => ['::youtube[]', [MediaEmbedLinter::RULE_UNRESOLVED]],
             'provider id embeds' => [':youtube[dQw4w9WgXcQ]', []],
             'catchall URL embeds' => [':media[https://www.youtube.com/watch?v=dQw4w9WgXcQ]', []],
             'catchall URL no provider knows' => [':media[https://example.com/clip]', [MediaEmbedLinter::RULE_UNRESOLVED]],

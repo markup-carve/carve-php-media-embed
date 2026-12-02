@@ -13,6 +13,7 @@
 
 ### Added
 
+- Block leaf directives such as `::youtube[ID]` for standalone embeds.
 - `linkOnly` config key writes every embed as a link
 
 ### Removed
