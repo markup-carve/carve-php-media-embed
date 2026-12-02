@@ -52,6 +52,56 @@ class MediaEmbedExtensionTest extends TestCase
     }
 
     /**
+     * @return void
+     */
+    public function testLeafYoutubeRendersAsBlockWithDefaultAndExplicitTitles(): void
+    {
+        $html = $this->convert('::youtube[dQw4w9WgXcQ]');
+        $this->assertStringStartsWith('<iframe', $html);
+        $this->assertStringNotContainsString('<p>', $html);
+        $this->assertStringContainsString('title="YouTube embed"', $html);
+        $this->assertStringContainsString('data-carve-source="::youtube[dQw4w9WgXcQ]"', $html);
+        $this->assertStringContainsString('title="Intro video"', $this->convert('::youtube[dQw4w9WgXcQ]{title="Intro video"}'));
+    }
+
+    /**
+     * @return void
+     */
+    public function testLeafCatchallAndDimensions(): void
+    {
+        $this->assertStringContainsString('<iframe', $this->convert('::media[https://www.youtube.com/watch?v=dQw4w9WgXcQ]'));
+        $html = $this->convert('::youtube[dQw4w9WgXcQ]{width=800 height=450 .responsive}');
+        $this->assertStringContainsString('width="800"', $html);
+        $this->assertStringContainsString('height="450"', $html);
+        $this->assertStringContainsString('class="responsive"', $html);
+    }
+
+    /**
+     * @return void
+     */
+    public function testUnresolvedLeafUsesBlockFallback(): void
+    {
+        $html = $this->convert('::media[https://example.com/clip]');
+        $this->assertStringContainsString('<div class="ext-media">', $html);
+        $this->assertStringContainsString('<div class="ext-youtube">', $this->convert('::youtube[https://example.com/clip]'));
+        $this->assertStringNotContainsString('<p>', $html);
+    }
+
+    /**
+     * @return void
+     */
+    public function testLeafLinkModesWriteParagraph(): void
+    {
+        foreach ([['mode' => 'static']] as $options) {
+            $html = $this->convert('::youtube[dQw4w9WgXcQ]', [], $options);
+            $this->assertStringContainsString('<p><a ', $html);
+            $this->assertStringNotContainsString('<iframe', $html);
+        }
+        $this->assertStringContainsString('<p><a ', $this->convert('::youtube[dQw4w9WgXcQ]', ['linkOnly' => true]));
+        $this->assertStringContainsString('<p>', $this->convert('::youtube[dQw4w9WgXcQ]', [], ['profile' => 'comment']));
+    }
+
+    /**
      * The rendered embed carries the Carve source so a WYSIWYG round-trip can
      * rebuild the directive (see the data-carve-source convention).
      *
@@ -127,6 +177,7 @@ class MediaEmbedExtensionTest extends TestCase
         $this->assertArrayHasKey('media-embed.youtube', $byName);
         $this->assertArrayNotHasKey('media-embed.media', $byName);
         $this->assertSame(['form' => 'inline', 'name' => 'youtube'], $byName['media-embed.youtube']->matcher);
+        $this->assertSame(['form' => 'leaf', 'name' => 'youtube'], $byName['media-embed.youtube.leaf']->matcher);
         $this->assertSame(MediaEmbedExtension::VERSION, $byName['media-embed.youtube']->version);
         $this->assertNotNull($byName['media-embed.youtube']->buildTimeRenderer);
     }
