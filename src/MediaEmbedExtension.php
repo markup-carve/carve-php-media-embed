@@ -70,15 +70,17 @@ class MediaEmbedExtension implements ExtensionProvider
         $names = array_unique(array_merge([(string)$this->config['catchall']], array_map('strval', array_keys($this->mediaEmbed->getHosts()))));
         $definitions = [];
         foreach ($names as $name) {
-            $definitions[] = (new ExtensionDefinition(
-                self::NAME_PREFIX . $name,
-                self::VERSION,
-                [],
-                matcher: ['form' => 'inline', 'name' => $name],
-                transform: fn (Claim $claim): ?Node => $this->claim($claim),
-                renderer: fn (Node $node, RenderHost $host): string => $this->renderEmbed($node, $host),
-                buildTimeRenderer: fn (Node $node, RenderHost $host): string => $this->renderLink($node),
-            ))->withExporter('markdown', fn (Node $node, ExportHost $host): string => $this->markdownLink($node));
+            foreach (['inline', 'leaf'] as $form) {
+                $definitions[] = (new ExtensionDefinition(
+                    self::NAME_PREFIX . $name . ($form === 'leaf' ? '.leaf' : ''),
+                    self::VERSION,
+                    [],
+                    matcher: ['form' => $form, 'name' => $name],
+                    transform: fn (Claim $claim): ?Node => $this->claim($claim),
+                    renderer: fn (Node $node, RenderHost $host): string => $this->renderEmbed($node, $host),
+                    buildTimeRenderer: fn (Node $node, RenderHost $host): string => $this->renderLink($node),
+                ))->withExporter('markdown', fn (Node $node, ExportHost $host): string => $this->markdownLink($node));
+            }
         }
 
         return $definitions;
@@ -103,12 +105,12 @@ class MediaEmbedExtension implements ExtensionProvider
         $label->f['value'] = $media->getEmbedSrc();
         $link = new Node('link', [$label]);
         $link->f['href'] = $media->getEmbedSrc();
-        $node = new Node('inline_extension', []);
+        $node = new Node($claim->form === 'leaf' ? 'block_extension' : 'inline_extension', []);
         $node->f = [
-            'name' => self::NAME_PREFIX . $claim->name,
+            'name' => self::NAME_PREFIX . $claim->name . ($claim->form === 'leaf' ? '.leaf' : ''),
             'version' => self::VERSION,
             'props' => ['type' => $claim->name, 'content' => $content],
-            'fallback' => [$link],
+            'fallback' => $claim->form === 'leaf' ? [new Node('paragraph', [$link])] : [$link],
         ];
 
         return $node;
@@ -147,7 +149,9 @@ class MediaEmbedExtension implements ExtensionProvider
             return '';
         }
 
-        return $this->stampSource($this->linkFallback($media), $node);
+        $html = $this->stampSource($this->linkFallback($media), $node);
+
+        return $node->type === 'block_extension' ? '<p>' . $html . '</p>' : $html;
     }
 
     /**
@@ -257,13 +261,13 @@ class MediaEmbedExtension implements ExtensionProvider
      * Why a handled directive renders no embed, as `[rule, message]`, or null when it
      * embeds (or is not a directive this extension handles).
      *
-     * @param \MarkupCarve\Carve\Node $node A core `inline_extension` node.
+     * @param \MarkupCarve\Carve\Node $node A core `inline_extension` or `leaf_extension` node.
      *
      * @return array{0: string, 1: string}|null
      */
     public function diagnose(Node $node): ?array
     {
-        if ($node->type !== 'inline_extension') {
+        if ($node->type !== 'inline_extension' && $node->type !== 'leaf_extension') {
             return null;
         }
         $type = (string)($node->f['name'] ?? '');
@@ -273,7 +277,7 @@ class MediaEmbedExtension implements ExtensionProvider
 
         $content = trim($this->extractChildText($node));
         if ($content === '') {
-            return [MediaEmbedLinter::RULE_UNRESOLVED, sprintf('":%s[]" names no media, so nothing is embedded.', $type)];
+            return [MediaEmbedLinter::RULE_UNRESOLVED, sprintf('"%s%s[]" names no media, so nothing is embedded.', $node->type === 'leaf_extension' ? '::' : ':', $type)];
         }
         if ($this->resolve($type, $content) !== null) {
             return null;
@@ -349,7 +353,7 @@ class MediaEmbedExtension implements ExtensionProvider
     private function stampSource(string $html, Node $node): string
     {
         $props = is_array($node->f['props'] ?? null) ? $node->f['props'] : [];
-        $source = ':' . ($props['type'] ?? '') . '[' . ($props['content'] ?? '') . ']'
+        $source = ($node->type === 'block_extension' ? '::' : ':') . ($props['type'] ?? '') . '[' . ($props['content'] ?? '') . ']'
             . $this->attributeBlock(self::attrs($node));
         $stamp = 'data-carve-source="' . htmlspecialchars($source, ENT_QUOTES, 'UTF-8') . '"';
 

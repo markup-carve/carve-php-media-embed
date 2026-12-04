@@ -14,8 +14,10 @@ composer require markup-carve/carve-php-media-embed
 use MarkupCarve\Carve\Carve;
 use MarkupCarve\MediaEmbed\MediaEmbedExtension;
 
-echo Carve::render(':youtube[dQw4w9WgXcQ]', ['extensions' => [new MediaEmbedExtension()]]);
+echo Carve::render('::youtube[dQw4w9WgXcQ]', ['extensions' => [new MediaEmbedExtension()]]);
 ```
+
+Use `::youtube[ID]` for a standalone video. Use `:youtube[ID]` inside running text.
 
 ## Documentation
 

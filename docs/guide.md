@@ -2,7 +2,7 @@
 
 A [Carve](https://github.com/markup-carve/carve-php) extension that embeds media players
 (YouTube, Vimeo, Spotify, and [30+ other providers](https://github.com/dereuromark/media-embed/blob/master/docs/supported.md))
-using concise inline-extension syntax.
+using Carve leaf and inline extension syntax.
 
 Powered by [dereuromark/media-embed](https://github.com/dereuromark/media-embed).
 
@@ -26,20 +26,21 @@ repository to your project:
 use MarkupCarve\Carve\Carve;
 use MarkupCarve\MediaEmbed\MediaEmbedExtension;
 
-echo Carve::render(':youtube[dQw4w9WgXcQ]', ['extensions' => [new MediaEmbedExtension()]]);
+echo Carve::render('::youtube[dQw4w9WgXcQ]', ['extensions' => [new MediaEmbedExtension()]]);
 ```
 
 `MediaEmbedExtension` is an `ExtensionProvider` (provisional in Carve 0.2). Pass the same
 instance in the `extensions` option of every call that reads the document (`Carve::parse()`,
 `Carve::render()`, `Carve::format()`, `Carve::write()`), so the directives are claimed the
-same way everywhere. It registers one inline extension per directive name, named
-`media-embed.<name>` (version `1`): the catchall and every provider slug MediaEmbed knows.
+same way everywhere. It registers inline `media-embed.<name>` and leaf
+`media-embed.<name>.leaf` extensions (version `1`) for the catchall and every provider slug.
 A directive that resolves to no embed is not claimed and renders as the engine's
-`<span class="ext-NAME">`.
+`<span class="ext-NAME">` or a block `<div class="ext-NAME">`.
 
 ## Syntax
 
-Two syntax families are supported.
+Use `::youtube[ID]` for a standalone video and `:youtube[ID]` inside running text.
+Both forms accept the same attributes.
 
 ### Family A - Per-Provider
 
@@ -47,6 +48,7 @@ Use the provider's slug as the directive name and pass either a bare media ID or
 of that same provider as the content.
 
 ```text
+::youtube[dQw4w9WgXcQ]
 :youtube[dQw4w9WgXcQ]
 :youtube[https://www.youtube.com/watch?v=dQw4w9WgXcQ]
 :youtube[https://youtu.be/dQw4w9WgXcQ]
@@ -76,6 +78,7 @@ Use the `:media` directive (configurable) and pass a full URL. The provider is d
 automatically via `MediaEmbed::parseUrl()`.
 
 ```text
+::media[https://www.youtube.com/watch?v=dQw4w9WgXcQ]
 :media[https://www.youtube.com/watch?v=dQw4w9WgXcQ]
 :media[https://vimeo.com/123456789]
 :media[https://open.spotify.com/track/6rqhFgbbKwnb9MLmUQDhG6]

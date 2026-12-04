@@ -77,7 +77,7 @@ class MediaEmbedLinter
      */
     protected function collect(Node $node, string $path, string $source, array &$warnings, array &$directives): void
     {
-        if ($node->type === 'inline_extension') {
+        if ($node->type === 'inline_extension' || $node->type === 'leaf_extension') {
             $finding = $this->extension->diagnose($node);
             if ($finding !== null) {
                 $warnings[] = new Diagnostic($finding[0], 'warning', 'lint', $finding[1], $path, $node->start, $node->end);
