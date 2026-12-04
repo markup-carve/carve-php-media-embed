@@ -14,15 +14,9 @@
         "issues": "https://github.com/markup-carve/carve-php-media-embed/issues",
         "source": "https://github.com/markup-carve/carve-php-media-embed"
     },
-    "repositories": [
-        {
-            "type": "vcs",
-            "url": "https://github.com/markup-carve/carve-php"
-        }
-    ],
     "require": {
         "php": ">=8.2",
-        "markup-carve/carve-php": "dev-main#0d2e56c680fffccfc5b9fc12052344b61d36f01e",
+        "markup-carve/carve-php": "^0.2.0",
         "dereuromark/media-embed": "^1.0"
     },
     "require-dev": {
