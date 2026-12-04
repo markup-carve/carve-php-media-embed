@@ -2,9 +2,11 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-04
+
 ### Breaking
 
-- Port to Carve 0.2 (carve-php `main`): `MediaEmbedExtension` is an `ExtensionProvider`
+- Port to Carve 0.2: `MediaEmbedExtension` is an `ExtensionProvider`
   passed in the `extensions` option of `Carve::render()`, with one `media-embed.<name>`
   inline extension per directive name. Static mode writes the link through the build-time
   renderer; the `comment` and `minimal` profiles replace 0.1 safe mode for the link fallback (#24)

@@ -12,13 +12,7 @@ Powered by [dereuromark/media-embed](https://github.com/dereuromark/media-embed)
 composer require markup-carve/carve-php-media-embed
 ```
 
-Requires PHP 8.2+ and `markup-carve/carve-php` 0.2. The 0.2 engine is not released yet: this
-branch pins a carve-php `main` commit through a Composer VCS repository, so add the same
-repository to your project:
-
-```json
-"repositories": [{"type": "vcs", "url": "https://github.com/markup-carve/carve-php"}]
-```
+Requires PHP 8.2+ and `markup-carve/carve-php` 0.2. Composer installs the published stable release.
 
 ## Quick Start
 
@@ -29,7 +23,7 @@ use MarkupCarve\MediaEmbed\MediaEmbedExtension;
 echo Carve::render('::youtube[dQw4w9WgXcQ]', ['extensions' => [new MediaEmbedExtension()]]);
 ```
 
-`MediaEmbedExtension` is an `ExtensionProvider` (provisional in Carve 0.2). Pass the same
+`MediaEmbedExtension` is an `ExtensionProvider`. Pass the same
 instance in the `extensions` option of every call that reads the document (`Carve::parse()`,
 `Carve::render()`, `Carve::format()`, `Carve::write()`), so the directives are claimed the
 same way everywhere. It registers inline `media-embed.<name>` and leaf
