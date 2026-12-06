@@ -25,7 +25,3 @@ Use `::youtube[ID]` for a standalone video. Use `:youtube[ID]` inside running te
 - [Guide](docs/guide.md)
 - [Documentation index](docs/README.md)
 - [Security details](docs/guide.md#security)
-
-## License
-
-[MIT](LICENSE).
