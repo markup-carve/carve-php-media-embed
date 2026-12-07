@@ -233,7 +233,7 @@ gives the line of an offset.
 | `media-embed-unresolved` | The directive is the catchall or a known provider, but no provider recognizes the URL, the URL belongs to a different provider, or the content is empty. |
 | `media-embed-provider-not-allowed` | The provider is known but missing from the `providers` allowlist. |
 
-Directives of other extensions (`:kbd[...]` and similar) are not reported.
+Generic inline extensions (`:name[...]`, including `:kbd[...]`) are not reported by this media embed linter. Write keyboard semantic spans as `[text]{kbd}`.
 
 `Carve::lint()` drops its own findings under `carve-lint-*` suppression comments,
 but not the warnings you merge in afterwards. `MediaEmbedLinter` reads the same
