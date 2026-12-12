@@ -22,7 +22,7 @@ class CarvePhpContractTest extends TestCase
      */
     protected function html(string $input, array $options = []): string
     {
-        return Carve::render($input, ['extensions' => [new MediaEmbedExtension()]] + $options);
+        return Carve::render($input, TestOptions::from(['extensions' => [new MediaEmbedExtension()]] + $options));
     }
 
     /**
@@ -49,7 +49,7 @@ class CarvePhpContractTest extends TestCase
      */
     public function testHtmlWriterOfTheRegistryGetsAnIframe(): void
     {
-        $options = ['extensions' => [new MediaEmbedExtension()]];
+        $options = TestOptions::from(['extensions' => [new MediaEmbedExtension()]]);
         $out = Carve::writeTo('html', Carve::parse(':youtube[dQw4w9WgXcQ]', $options), $options);
 
         $this->assertStringContainsString('<iframe', $out);
@@ -63,7 +63,7 @@ class CarvePhpContractTest extends TestCase
      */
     public function testAnsiWriterIsLeftAlone(): void
     {
-        $options = ['extensions' => [new MediaEmbedExtension()]];
+        $options = TestOptions::from(['extensions' => [new MediaEmbedExtension()]]);
         $this->assertStringNotContainsString('<iframe', Carve::writeTo('ansi', Carve::parse(':youtube[dQw4w9WgXcQ]', $options)));
     }
 
@@ -75,7 +75,7 @@ class CarvePhpContractTest extends TestCase
      */
     public function testCarveTargetRoundTripsTheDirective(): void
     {
-        $this->assertSame(':youtube[dQw4w9WgXcQ]', trim(Carve::format(':youtube[dQw4w9WgXcQ]', ['extensions' => [new MediaEmbedExtension()]])));
+        $this->assertSame(':youtube[dQw4w9WgXcQ]', trim(Carve::format(':youtube[dQw4w9WgXcQ]', TestOptions::from(['extensions' => [new MediaEmbedExtension()]]))));
     }
 
     /**
@@ -87,11 +87,11 @@ class CarvePhpContractTest extends TestCase
      */
     public function testDestinationDeniedLossRowSurvivesAlongsideAnEmbed(): void
     {
-        $result = Carve::renderWithDiagnostics(':youtube[dQw4w9WgXcQ] [x](javascript:alert(1))', ['extensions' => [new MediaEmbedExtension()]]);
+        $result = Carve::renderWithDiagnostics(':youtube[dQw4w9WgXcQ] [x](javascript:alert(1))', TestOptions::from(['extensions' => [new MediaEmbedExtension()]]));
 
-        $this->assertSame(['destination-denied'], array_map(static fn ($d): string => $d->code, $result->diagnostics));
-        $this->assertSame('render-loss', $result->diagnostics[0]->channel);
-        $this->assertSame('/children/0/children/2', $result->diagnostics[0]->path);
+        $this->assertSame(['destination-denied'], array_map(static fn ($d): string => $d->code->value, $result->diagnostics));
+        $this->assertSame('render-loss', $result->diagnostics[0]->channel->value);
+        $this->assertSame('/children/0/children/2/href', $result->diagnostics[0]->path);
         $this->assertNotSame('', $result->diagnostics[0]->message);
     }
 

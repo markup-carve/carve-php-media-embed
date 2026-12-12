@@ -4,12 +4,20 @@ declare(strict_types=1);
 
 namespace MarkupCarve\MediaEmbed;
 
+use MarkupCarve\Carve\Ast\Enum\BlockExtensionForm;
+use MarkupCarve\Carve\Ast\Enum\InlineExtensionForm;
+use MarkupCarve\Carve\Ast\Node as TypedNode;
 use MarkupCarve\Carve\Attrs;
 use MarkupCarve\Carve\Export\ExportHost;
+use MarkupCarve\Carve\Export\ExportTarget;
 use MarkupCarve\Carve\Extension\Claim;
 use MarkupCarve\Carve\Extension\ExtensionDefinition;
 use MarkupCarve\Carve\Extension\ExtensionProvider;
+use MarkupCarve\Carve\Extension\Matcher;
+use MarkupCarve\Carve\Extension\Output\Raw;
 use MarkupCarve\Carve\Extension\RenderHost;
+use MarkupCarve\Carve\Json\TreeEncoder;
+use MarkupCarve\Carve\Json\TypedTree;
 use MarkupCarve\Carve\Node;
 use MediaEmbed\MediaEmbed;
 use MediaEmbed\Object\MediaObject;
@@ -75,11 +83,12 @@ class MediaEmbedExtension implements ExtensionProvider
                     self::NAME_PREFIX . $name . ($form === 'leaf' ? '.leaf' : ''),
                     self::VERSION,
                     [],
-                    matcher: ['form' => $form, 'name' => $name],
-                    transform: fn (Claim $claim): ?Node => $this->claim($claim),
-                    renderer: fn (Node $node, RenderHost $host): string => $this->renderEmbed($node, $host),
-                    buildTimeRenderer: fn (Node $node, RenderHost $host): string => $this->renderLink($node),
-                ))->withExporter('markdown', fn (Node $node, ExportHost $host): string => $this->markdownLink($node));
+                    matcher: new Matcher($form === 'leaf' ? BlockExtensionForm::Leaf : InlineExtensionForm::Inline, $name),
+                    transform: fn (Claim $claim): ?TypedNode => $this->claim($claim),
+                    renderer: fn (TypedNode $node, RenderHost $host): Raw => new Raw($this->renderEmbed(TypedTree::toInternal($node), $host)),
+                    buildTimeRenderer: fn (TypedNode $node, RenderHost $host): Raw => new Raw($this->renderLink(TypedTree::toInternal($node))),
+                    trustedRaw: true,
+                ))->withExporter(ExportTarget::Markdown, fn (TypedNode $node, ExportHost $host): string => $this->markdownLink(TypedTree::toInternal($node)));
             }
         }
 
@@ -92,12 +101,13 @@ class MediaEmbedExtension implements ExtensionProvider
      *
      * @param \MarkupCarve\Carve\Extension\Claim $claim
      *
-     * @return \MarkupCarve\Carve\Node|null
+     * @return \MarkupCarve\Carve\Ast\Node|null
      */
-    protected function claim(Claim $claim): ?Node
+    protected function claim(Claim $claim): ?TypedNode
     {
-        $content = $this->extractChildText($claim->node);
-        $media = $this->resolveNode($claim->name, $content, self::attrs($claim->node));
+        $claimed = TypedTree::toInternal($claim->typedNode());
+        $content = $this->extractChildText($claimed);
+        $media = $this->resolveNode($claim->name, $content, self::attrs($claimed));
         if ($media === null) {
             return null;
         }
@@ -105,15 +115,15 @@ class MediaEmbedExtension implements ExtensionProvider
         $label->f['value'] = $media->getEmbedSrc();
         $link = new Node('link', [$label]);
         $link->f['href'] = $media->getEmbedSrc();
-        $node = new Node($claim->form === 'leaf' ? 'block_extension' : 'inline_extension', []);
+        $node = new Node($claim->form === BlockExtensionForm::Leaf ? 'block_extension' : 'inline_extension', []);
         $node->f = [
-            'name' => self::NAME_PREFIX . $claim->name . ($claim->form === 'leaf' ? '.leaf' : ''),
+            'name' => self::NAME_PREFIX . $claim->name . ($claim->form === BlockExtensionForm::Leaf ? '.leaf' : ''),
             'version' => self::VERSION,
             'props' => ['type' => $claim->name, 'content' => $content],
-            'fallback' => $claim->form === 'leaf' ? [new Node('paragraph', [$link])] : [$link],
+            'fallback' => $claim->form === BlockExtensionForm::Leaf ? [new Node('paragraph', [$link])] : [$link],
         ];
 
-        return $node;
+        return TypedTree::fromEncoded((new TreeEncoder())->encode($node, null));
     }
 
     /**
@@ -124,7 +134,7 @@ class MediaEmbedExtension implements ExtensionProvider
      */
     protected function renderEmbed(Node $node, RenderHost $host): string
     {
-        if ($this->config['linkOnly'] || in_array($host->profile, self::LINK_ONLY_PROFILES, true)) {
+        if ($this->config['linkOnly'] || in_array($host->profile->value, self::LINK_ONLY_PROFILES, true)) {
             return $this->renderLink($node);
         }
         $media = $this->mediaFor($node);

@@ -5,7 +5,12 @@ declare(strict_types=1);
 namespace MarkupCarve\MediaEmbed;
 
 use MarkupCarve\Carve\Carve;
+use MarkupCarve\Carve\Diagnostics\ByteRange;
+use MarkupCarve\Carve\Diagnostics\Channel;
 use MarkupCarve\Carve\Diagnostics\Diagnostic;
+use MarkupCarve\Carve\Diagnostics\RecordCode;
+use MarkupCarve\Carve\Diagnostics\Severity;
+use MarkupCarve\Carve\Json\TypedSources;
 use MarkupCarve\Carve\Node;
 
 /**
@@ -44,7 +49,7 @@ class MediaEmbedLinter
      */
     public function lint(string $source): array
     {
-        $document = Carve::parse($source);
+        $document = TypedSources::internal(Carve::parse($source));
 
         $warnings = [];
         $directives = [];
@@ -80,7 +85,7 @@ class MediaEmbedLinter
         if ($node->type === 'inline_extension' || $node->type === 'leaf_extension') {
             $finding = $this->extension->diagnose($node);
             if ($finding !== null) {
-                $warnings[] = new Diagnostic($finding[0], 'warning', 'lint', $finding[1], $path, $node->start, $node->end);
+                $warnings[] = new Diagnostic(new RecordCode($finding[0]), Severity::Warning, Channel::Lint, $finding[1], $path, $node->start >= 0 ? new ByteRange($node->start, $node->end) : null);
             }
         }
 
@@ -145,8 +150,8 @@ class MediaEmbedLinter
         $scopeLines = array_keys($scopes);
 
         return array_values(array_filter($warnings, static function (Diagnostic $warning) use ($lineRules, $scopes, $scopeLines, $source): bool {
-            $line = self::lineOf($source, $warning->startOffset);
-            if (isset($lineRules[$line]['*']) || isset($lineRules[$line][$warning->code])) {
+            $line = self::lineOf($source, $warning->range->startOffset ?? 0);
+            if (isset($lineRules[$line]['*']) || isset($lineRules[$line][$warning->code->value])) {
                 return false;
             }
             // Last scope line at or above the warning, by binary search.
@@ -163,7 +168,7 @@ class MediaEmbedLinter
                 }
             }
 
-            return !($current[1][$warning->code] ?? $current[0]);
+            return !($current[1][$warning->code->value] ?? $current[0]);
         }));
     }
 }

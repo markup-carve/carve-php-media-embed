@@ -16,7 +16,7 @@
     },
     "require": {
         "php": ">=8.2",
-        "markup-carve/carve-php": "^0.2.0",
+        "markup-carve/carve-php": "dev-release/0.2.1-cut as 0.2.1",
         "dereuromark/media-embed": "^1.0"
     },
     "require-dev": {
