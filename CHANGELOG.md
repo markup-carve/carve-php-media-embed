@@ -7,8 +7,13 @@
 ### Fixed
 
 - Support the published carve-php 0.2.1 typed extension and diagnostic APIs; provider embeds and lint findings work with the current engine (#43).
-- Update the README and guide examples to pass `Options`, as required by carve-php 0.2.1. The old array examples raised a `TypeError`.
-- Clarify that a leaf embed under the `comment` or `minimal` profile degrades to a plain URL.
+- Update the README and guide examples to pass `Options`, as required by carve-php 0.2.1. The old array examples raised a `TypeError` (#44).
+- Clarify that a leaf embed under the `comment` or `minimal` profile degrades to a plain URL (#44).
+
+### Improvements
+
+- Show attribute spans in semantic name examples (#42).
+- Complete the patch release citations (#45).
 
 ## [0.2.0] - 2026-12-04
 
