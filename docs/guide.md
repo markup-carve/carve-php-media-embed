@@ -18,9 +18,10 @@ Requires PHP 8.2+ and `markup-carve/carve-php` 0.2. Composer installs the publis
 
 ```php
 use MarkupCarve\Carve\Carve;
+use MarkupCarve\Carve\Options;
 use MarkupCarve\MediaEmbed\MediaEmbedExtension;
 
-echo Carve::render('::youtube[dQw4w9WgXcQ]', ['extensions' => [new MediaEmbedExtension()]]);
+echo Carve::render('::youtube[dQw4w9WgXcQ]', new Options(extensions: [new MediaEmbedExtension()]));
 ```
 
 `MediaEmbedExtension` is an `ExtensionProvider`. Pass the same
@@ -180,7 +181,7 @@ The extension adapts its output to the render options.
 |---|---|
 | `Carve::render()`, profile `full` (default) or `article`, interactive mode | `<iframe ...>` |
 | `mode: static` (the build-time renderer) | `<a href rel="noopener noreferrer">` |
-| profile `comment` or `minimal` (untrusted content) | `<a href rel="noopener noreferrer">` |
+| profile `comment` or `minimal` (untrusted content) | Inline: `<a href rel="noopener noreferrer">`; leaf: plain URL in `<p>` |
 | config `linkOnly: true` | `<a href rel="noopener noreferrer">` |
 | Markdown writer | `[provider name](embed-url)` |
 | Plain-text and ANSI writers | Embed URL from the core fallback |
@@ -193,13 +194,15 @@ its label.
 Carve 0.1 chose between iframe and link by the safe mode. In 0.2 safe mode is the profile
 plus the URL policy, and the `rawHtml` option governs author-written raw HTML only: the
 iframe is written by this trusted extension renderer, not by the author. So render untrusted
-documents with the `comment` or `minimal` profile, or set `linkOnly`, to get links.
+documents with the `comment` or `minimal` profile to avoid iframes. An inline
+directive becomes a link; a leaf directive becomes a plain URL. Set `linkOnly`
+with a trusted profile to get links for both forms.
 
 ```php
-$html = Carve::render($source, [
-    'extensions' => [new MediaEmbedExtension()],
-    'profile' => 'comment',
-]);
+$html = Carve::render($source, new Options(
+    extensions: [new MediaEmbedExtension()],
+    profile: \MarkupCarve\Carve\Option\RenderProfile::Comment,
+));
 ```
 
 ## Linting
@@ -224,8 +227,8 @@ $diagnostics = array_merge(
 Pass the same configured extension you render with, so the linter applies the same
 catchall name, provider allowlist and `MediaEmbed` instance. Findings are
 `MarkupCarve\Carve\Diagnostics\Diagnostic` objects like those of `Carve::lint()`:
-channel `lint`, severity `warning`, the rule in `code`, a UTF-8 byte range
-(`startOffset`, `endOffset`) and a tree `path`. `MediaEmbedLinter::lineOf($source, $offset)`
+channel `lint`, severity `warning`, the rule in `code`, a UTF-8 byte `range`
+(`range->startOffset`, `range->endOffset`) and a tree `path`. `MediaEmbedLinter::lineOf($source, $offset)`
 gives the line of an offset.
 
 | Rule | Reported when |
