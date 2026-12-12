@@ -23,7 +23,7 @@ class MediaEmbedLinterTest extends TestCase
     {
         $linter = new MediaEmbedLinter(new MediaEmbedExtension(null, $config));
 
-        return array_map(static fn (Diagnostic $w): string => $w->code, $linter->lint($source));
+        return array_map(static fn (Diagnostic $w): string => $w->code->value, $linter->lint($source));
     }
 
     /**
@@ -114,7 +114,12 @@ class MediaEmbedLinterTest extends TestCase
         $warnings = (new MediaEmbedLinter())->lint($source);
 
         // A 0.2 diagnostic carries a byte range, not a line (C2-A-173), so the line is derived from it.
-        $this->assertSame($lines, array_map(static fn (Diagnostic $w): int => MediaEmbedLinter::lineOf($source, $w->startOffset), $warnings));
+        $actualLines = [];
+        foreach ($warnings as $warning) {
+            $this->assertNotNull($warning->range);
+            $actualLines[] = MediaEmbedLinter::lineOf($source, $warning->range->startOffset);
+        }
+        $this->assertSame($lines, $actualLines);
     }
 
     /**
@@ -129,11 +134,12 @@ class MediaEmbedLinterTest extends TestCase
         $warnings = (new MediaEmbedLinter())->lint($source);
 
         $this->assertCount(1, $warnings);
-        $this->assertSame(3, MediaEmbedLinter::lineOf($source, $warnings[0]->startOffset));
-        $this->assertSame('lint', $warnings[0]->channel);
-        $this->assertSame('warning', $warnings[0]->severity);
+        $this->assertNotNull($warnings[0]->range);
+        $this->assertSame(3, MediaEmbedLinter::lineOf($source, $warnings[0]->range->startOffset));
+        $this->assertSame('lint', $warnings[0]->channel->value);
+        $this->assertSame('warning', $warnings[0]->severity->value);
         $this->assertSame('/children/1/children/1', $warnings[0]->path);
-        $this->assertSame(':media[https://example.com/clip]', substr($source, $warnings[0]->startOffset, $warnings[0]->endOffset - $warnings[0]->startOffset));
+        $this->assertSame(':media[https://example.com/clip]', substr($source, $warnings[0]->range->startOffset, $warnings[0]->range->endOffset - $warnings[0]->range->startOffset));
         $this->assertStringContainsString('https://example.com/clip', $warnings[0]->message);
     }
 
@@ -145,7 +151,7 @@ class MediaEmbedLinterTest extends TestCase
     public function testAgreesWithTheRenderer(): void
     {
         foreach ([':youtube[dQw4w9WgXcQ]', ':media[https://example.com/clip]', ':vimeo[https://youtu.be/dQw4w9WgXcQ]'] as $source) {
-            $embeds = str_contains(Carve::render($source, ['extensions' => [new MediaEmbedExtension()]]), '<iframe');
+            $embeds = str_contains(Carve::render($source, TestOptions::from(['extensions' => [new MediaEmbedExtension()]])), '<iframe');
             $this->assertSame($embeds, (new MediaEmbedLinter())->lint($source) === [], $source);
         }
     }

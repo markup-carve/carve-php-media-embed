@@ -11,6 +11,7 @@ declare(strict_types=1);
  */
 
 use MarkupCarve\Carve\Carve;
+use MarkupCarve\Carve\Options;
 use MarkupCarve\MediaEmbed\MediaEmbedExtension;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
@@ -20,7 +21,7 @@ require dirname(__DIR__) . '/vendor/autoload.php';
  */
 function carve(string $source): string
 {
-    $html = Carve::render($source, ['extensions' => [new MediaEmbedExtension()]]);
+    $html = Carve::render($source, new Options(extensions: [new MediaEmbedExtension()]));
 
     // Demo-only: upgrade protocol-relative provider URLs (//host) to https so the
     // embeds load when this page is served over plain http. Not part of the library.

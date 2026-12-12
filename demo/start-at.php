@@ -16,13 +16,14 @@ declare(strict_types=1);
  */
 
 use MarkupCarve\Carve\Carve;
+use MarkupCarve\Carve\Options;
 use MarkupCarve\MediaEmbed\MediaEmbedExtension;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
 function carve(string $source): string
 {
-    $html = Carve::render($source, ['extensions' => [new MediaEmbedExtension()]]);
+    $html = Carve::render($source, new Options(extensions: [new MediaEmbedExtension()]));
 
     // Demo-only: upgrade protocol-relative provider URLs so embeds load over http.
     return str_replace(['src="//', 'href="//'], ['src="https://', 'href="https://'], $html);

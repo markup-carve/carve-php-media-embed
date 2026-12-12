@@ -21,7 +21,7 @@ class NonHtmlRendererTest extends TestCase
      */
     protected function write(string $target, string $source): string
     {
-        $extensions = ['extensions' => [new MediaEmbedExtension()]];
+        $extensions = TestOptions::from(['extensions' => [new MediaEmbedExtension()]]);
 
         return Carve::writeTo($target, Carve::parse($source, $extensions), $extensions);
     }
@@ -59,7 +59,7 @@ class NonHtmlRendererTest extends TestCase
 
     public function testUnregisteredExportKeepsCoreFallback(): void
     {
-        $extensions = ['extensions' => [new MediaEmbedExtension()]];
+        $extensions = TestOptions::from(['extensions' => [new MediaEmbedExtension()]]);
         $tree = Carve::parse(':youtube[dQw4w9WgXcQ]', $extensions);
 
         $this->assertSame(

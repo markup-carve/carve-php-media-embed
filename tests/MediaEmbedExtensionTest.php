@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace MarkupCarve\MediaEmbed\Test;
 
+use MarkupCarve\Carve\Ast\Enum\BlockExtensionForm;
+use MarkupCarve\Carve\Ast\Enum\InlineExtensionForm;
 use MarkupCarve\Carve\Carve;
 use MarkupCarve\MediaEmbed\MediaEmbedExtension;
 use PHPUnit\Framework\TestCase;
@@ -19,7 +21,7 @@ class MediaEmbedExtensionTest extends TestCase
      */
     protected function convert(string $input, array $config = [], array $options = []): string
     {
-        return Carve::render($input, ['extensions' => [new MediaEmbedExtension(null, $config)]] + $options);
+        return Carve::render($input, TestOptions::from(['extensions' => [new MediaEmbedExtension(null, $config)]] + $options));
     }
 
     /**
@@ -176,8 +178,14 @@ class MediaEmbedExtensionTest extends TestCase
         $this->assertArrayHasKey('media-embed.embed', $byName);
         $this->assertArrayHasKey('media-embed.youtube', $byName);
         $this->assertArrayNotHasKey('media-embed.media', $byName);
-        $this->assertSame(['form' => 'inline', 'name' => 'youtube'], $byName['media-embed.youtube']->matcher);
-        $this->assertSame(['form' => 'leaf', 'name' => 'youtube'], $byName['media-embed.youtube.leaf']->matcher);
+        $youtubeMatcher = $byName['media-embed.youtube']->matcher;
+        $leafMatcher = $byName['media-embed.youtube.leaf']->matcher;
+        $this->assertNotNull($youtubeMatcher);
+        $this->assertNotNull($leafMatcher);
+        $this->assertSame(InlineExtensionForm::Inline, $youtubeMatcher->form);
+        $this->assertSame('youtube', $youtubeMatcher->name);
+        $this->assertSame(BlockExtensionForm::Leaf, $leafMatcher->form);
+        $this->assertSame('youtube', $leafMatcher->name);
         $this->assertSame(MediaEmbedExtension::VERSION, $byName['media-embed.youtube']->version);
         $this->assertNotNull($byName['media-embed.youtube']->buildTimeRenderer);
     }
@@ -352,7 +360,7 @@ class MediaEmbedExtensionTest extends TestCase
      */
     public function testFormatKeepsTheDirective(): void
     {
-        $extensions = ['extensions' => [new MediaEmbedExtension()]];
+        $extensions = TestOptions::from(['extensions' => [new MediaEmbedExtension()]]);
         $this->assertSame(":youtube[dQw4w9WgXcQ]\n", Carve::format(':youtube[dQw4w9WgXcQ]', $extensions));
         $this->assertSame(":media[https://example.com/clip]\n", Carve::format(':media[https://example.com/clip]', $extensions));
     }
