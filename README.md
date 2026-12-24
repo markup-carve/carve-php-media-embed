@@ -2,7 +2,7 @@
 
 [![CI](https://img.shields.io/github/actions/workflow/status/markup-carve/carve-php-media-embed/ci.yml?branch=main&label=CI)](https://github.com/markup-carve/carve-php-media-embed/actions/workflows/ci.yml)
 [![Packagist](https://img.shields.io/packagist/v/markup-carve/carve-php-media-embed)](https://packagist.org/packages/markup-carve/carve-php-media-embed)
-[![License](https://img.shields.io/github/license/markup-carve/carve-php-media-embed)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 Media embed extension for `markup-carve/carve-php` 0.2. It resolves provider directives through `dereuromark/media-embed`. See the [Carve documentation](https://markup-carve.github.io/carve/).
 
