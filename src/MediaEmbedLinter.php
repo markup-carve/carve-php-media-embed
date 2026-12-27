@@ -55,6 +55,9 @@ class MediaEmbedLinter
         $directives = [];
         $this->collect($document, '', $source, $warnings, $directives);
 
+        // The walk visits a title after the body it stands above.
+        usort($warnings, static fn (Diagnostic $a, Diagnostic $b): int => ($a->range->startOffset ?? 0) <=> ($b->range->startOffset ?? 0));
+
         return $this->applySuppressions($warnings, $directives, $source);
     }
 
@@ -76,7 +79,7 @@ class MediaEmbedLinter
      * @param string $path RFC 6901 pointer of the node.
      * @param string $source
      * @param list<\MarkupCarve\Carve\Diagnostics\Diagnostic> $warnings
-     * @param list<array{0: int, 1: string, 2: array<string>}> $directives Line, action, rule ids.
+     * @param list<array{0: int, 1: string, 2: array<string>}> $directives Byte offset, action, rule ids.
      *
      * @return void
      */
@@ -93,16 +96,63 @@ class MediaEmbedLinter
         if ($node->type === 'comment' && ($node->f['form'] ?? null) === 'line' && $node->start >= 0) {
             $marker = strpos($source, '%%', $node->start);
             if (
-                $marker !== false && ($source[$marker + 2] ?? '') === ' '
-                && preg_match('/^carve-lint-(disable-next-line|disable-line|disable|enable)(?:[ \t]+(.*))?$/', (string)($node->f['value'] ?? ''), $match)
+                $marker !== false && ($source[$marker + 2] ?? '') === ' ' && ($source[$marker + 3] ?? '') !== ' '
+                && preg_match('/\Acarve-lint-(disable-next-line|disable-line|disable|enable)(?:[ ,](.*))?\z/s', (string)($node->f['value'] ?? ''), $match)
             ) {
-                $directives[] = [self::lineOf($source, $node->start), $match[1], preg_split('/[ ,]+/', trim($match[2] ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: []];
+                $directives[] = [$node->start, $match[1], preg_split('/[ ,]+/', $match[2] ?? '', -1, PREG_SPLIT_NO_EMPTY) ?: []];
             }
         }
 
         foreach ($node->children ?? [] as $i => $child) {
             $this->collect($child, $path . '/children/' . $i, $source, $warnings, $directives);
         }
+        // Captions, titles and citation parts are fields, not children.
+        foreach ($node->f as $field => $value) {
+            $this->collectField($value, $path . '/' . $field, $source, $warnings, $directives);
+        }
+    }
+
+    /**
+     * @param mixed $value A node, or an array that holds nodes at any depth; anything else is skipped.
+     * @param string $path
+     * @param string $source
+     * @param list<\MarkupCarve\Carve\Diagnostics\Diagnostic> $warnings
+     * @param list<array{0: int, 1: string, 2: array<string>}> $directives
+     *
+     * @return void
+     */
+    private function collectField(mixed $value, string $path, string $source, array &$warnings, array &$directives): void
+    {
+        if ($value instanceof Node) {
+            $this->collect($value, $path, $source, $warnings, $directives);
+        } elseif (is_array($value)) {
+            foreach ($value as $key => $item) {
+                $this->collectField($item, $path . '/' . $key, $source, $warnings, $directives);
+            }
+        }
+    }
+
+    /**
+     * The 1-based line of each offset, read in one pass over the source.
+     *
+     * @param string $source
+     * @param array<int> $offsets
+     *
+     * @return array<int, int> Line by offset.
+     */
+    private function linesOf(string $source, array $offsets): array
+    {
+        sort($offsets);
+        $lines = [];
+        $line = 1;
+        $from = 0;
+        foreach ($offsets as $offset) {
+            $line += substr_count($source, "\n", $from, $offset - $from);
+            $lines[$offset] = $line;
+            $from = $offset;
+        }
+
+        return $lines;
     }
 
     /**
@@ -111,7 +161,7 @@ class MediaEmbedLinter
      * the last document-scope directive above the warning wins.
      *
      * @param list<\MarkupCarve\Carve\Diagnostics\Diagnostic> $warnings
-     * @param list<array{0: int, 1: string, 2: array<string>}> $directives
+     * @param list<array{0: int, 1: string, 2: array<string>}> $directives Byte offset, action, rule ids.
      * @param string $source
      *
      * @return list<\MarkupCarve\Carve\Diagnostics\Diagnostic>
@@ -122,12 +172,19 @@ class MediaEmbedLinter
             return $warnings;
         }
 
+        $offsets = array_column($directives, 0);
+        foreach ($warnings as $warning) {
+            $offsets[] = $warning->range->startOffset ?? 0;
+        }
+        $lines = $this->linesOf($source, $offsets);
+
         usort($directives, static fn (array $a, array $b): int => $a[0] <=> $b[0]);
         $lineRules = [];
         $scopes = [];
         $all = false;
         $scoped = [];
-        foreach ($directives as [$line, $action, $rules]) {
+        foreach ($directives as [$offset, $action, $rules]) {
+            $line = $lines[$offset];
             if ($action === 'disable-line' || $action === 'disable-next-line') {
                 $target = $line + (int)($action === 'disable-next-line');
                 foreach ($rules === [] ? ['*'] : $rules as $rule) {
@@ -149,8 +206,8 @@ class MediaEmbedLinter
 
         $scopeLines = array_keys($scopes);
 
-        return array_values(array_filter($warnings, static function (Diagnostic $warning) use ($lineRules, $scopes, $scopeLines, $source): bool {
-            $line = self::lineOf($source, $warning->range->startOffset ?? 0);
+        return array_values(array_filter($warnings, static function (Diagnostic $warning) use ($lineRules, $scopes, $scopeLines, $lines): bool {
+            $line = $lines[$warning->range->startOffset ?? 0];
             if (isset($lineRules[$line]['*']) || isset($lineRules[$line][$warning->code->value])) {
                 return false;
             }
