@@ -223,7 +223,8 @@ class MediaEmbedExtension implements ExtensionProvider
             $media->getEmbedSrc(),
         ) ?? $media->getEmbedSrc();
 
-        return '[' . $name . '](' . $href . ')';
+        // The engine joins block output as it is, so a block ends with its own blank line.
+        return '[' . $name . '](' . $href . ')' . ($node->type === 'block_extension' ? "\n\n" : '');
     }
 
     /**
