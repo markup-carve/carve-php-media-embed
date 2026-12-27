@@ -706,15 +706,12 @@ class MediaEmbedExtension implements ExtensionProvider
             return $media;
         }
 
-        // Strip optional trailing 's' (e.g. '90s' → '90').
-        $raw = rtrim((string)$raw, 's');
-
-        // Must be a non-negative integer string; anything else is silently ignored.
-        if ($raw === '' || !ctype_digit($raw)) {
+        // Digits with one optional trailing 's' (e.g. '90s' → 90); anything else is silently ignored.
+        if (preg_match('/\A([0-9]+)s?\z/', (string)$raw, $match) !== 1) {
             return $media;
         }
 
-        $seconds = (int)$raw;
+        $seconds = (int)$match[1];
 
         // Only apply when the resolved provider declares timestamp support.
         $stub = $this->mediaEmbed->getHosts()[$media->slug()] ?? null;
