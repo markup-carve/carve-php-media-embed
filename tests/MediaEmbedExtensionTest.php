@@ -56,6 +56,20 @@ class MediaEmbedExtensionTest extends TestCase
     /**
      * @return void
      */
+    public function testEveryDirectiveOfTheSyntaxGuideEmbeds(): void
+    {
+        $guide = (string)file_get_contents(dirname(__DIR__) . '/docs/guide.md');
+        $syntax = substr($guide, 0, (int)strpos($guide, '## Configuration'));
+        preg_match_all('/^::?[a-z]+\\[.*$/m', $syntax, $matches);
+        $this->assertNotSame([], $matches[0]);
+        foreach ($matches[0] as $directive) {
+            $this->assertStringContainsString('<iframe', $this->convert($directive), $directive);
+        }
+    }
+
+    /**
+     * @return void
+     */
     public function testLeafYoutubeRendersAsBlockWithDefaultAndExplicitTitles(): void
     {
         $html = $this->convert('::youtube[dQw4w9WgXcQ]');
