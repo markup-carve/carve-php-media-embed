@@ -7,6 +7,8 @@ namespace MarkupCarve\MediaEmbed;
 use MarkupCarve\Carve\Ast\Enum\BlockExtensionForm;
 use MarkupCarve\Carve\Ast\Enum\InlineExtensionForm;
 use MarkupCarve\Carve\Ast\Node as TypedNode;
+use MarkupCarve\Carve\Ast\Node\BlockExtension;
+use MarkupCarve\Carve\Ast\Node\InlineExtension;
 use MarkupCarve\Carve\Attrs;
 use MarkupCarve\Carve\Export\ExportHost;
 use MarkupCarve\Carve\Export\ExportTarget;
@@ -14,11 +16,13 @@ use MarkupCarve\Carve\Extension\Claim;
 use MarkupCarve\Carve\Extension\ExtensionDefinition;
 use MarkupCarve\Carve\Extension\ExtensionProvider;
 use MarkupCarve\Carve\Extension\Matcher;
+use MarkupCarve\Carve\Extension\Output\Content;
 use MarkupCarve\Carve\Extension\Output\Raw;
 use MarkupCarve\Carve\Extension\RenderHost;
 use MarkupCarve\Carve\Json\TreeEncoder;
 use MarkupCarve\Carve\Json\TypedTree;
 use MarkupCarve\Carve\Node;
+use MediaEmbed\Exception\EmbedCodeUnavailableException;
 use MediaEmbed\MediaEmbed;
 use MediaEmbed\Object\MediaObject;
 
@@ -55,6 +59,24 @@ class MediaEmbedExtension implements ExtensionProvider
     protected array $config;
 
     /**
+     * @var int
+     */
+    private const LOOKUP_SECONDS = 60;
+
+    /**
+     * @var int
+     */
+    private const LOOKUP_LIMIT = 1000;
+
+    /**
+     * Resolved URLs of providers that need an HTTP lookup, so the claim, the output and the linter share one lookup.
+     * The newest ones only, and only for a short time, as one extension can serve a long-running process.
+     *
+     * @var array<string, array{0: \MediaEmbed\Object\MediaObject, 1: int}> Media and the second it was fetched.
+     */
+    private array $fetched = [];
+
+    /**
      * @param \MediaEmbed\MediaEmbed|null $mediaEmbed
      * @param array<string, mixed> $config
      */
@@ -85,10 +107,10 @@ class MediaEmbedExtension implements ExtensionProvider
                     [],
                     matcher: new Matcher($form === 'leaf' ? BlockExtensionForm::Leaf : InlineExtensionForm::Inline, $name),
                     transform: fn (Claim $claim): ?TypedNode => $this->claim($claim),
-                    renderer: fn (TypedNode $node, RenderHost $host): Raw => new Raw($this->renderEmbed(TypedTree::toInternal($node), $host)),
-                    buildTimeRenderer: fn (TypedNode $node, RenderHost $host): Raw => new Raw($this->renderLink(TypedTree::toInternal($node))),
+                    renderer: fn (TypedNode $node, RenderHost $host): Raw|Content => $this->output($this->renderEmbed(TypedTree::toInternal($node), $host), $node, $host),
+                    buildTimeRenderer: fn (TypedNode $node, RenderHost $host): Raw|Content => $this->output($this->renderLink(TypedTree::toInternal($node)), $node, $host),
                     trustedRaw: true,
-                ))->withExporter(ExportTarget::Markdown, fn (TypedNode $node, ExportHost $host): string => $this->markdownLink(TypedTree::toInternal($node)));
+                ))->withExporter(ExportTarget::Markdown, fn (TypedNode $node, ExportHost $host): string => $this->markdownLink(TypedTree::toInternal($node)) ?: ($this->isRestricted() ? '' : $host->fallback()));
             }
         }
 
@@ -127,10 +149,30 @@ class MediaEmbedExtension implements ExtensionProvider
     }
 
     /**
+     * The written HTML, or the fallback the claim stored where the media no longer resolves. With a
+     * `providers` list there is no fallback, as it can link to the player of an excluded provider.
+     *
+     * @param string $html
+     * @param \MarkupCarve\Carve\Ast\Node $node
+     * @param \MarkupCarve\Carve\Extension\RenderHost $host
+     *
+     * @return \MarkupCarve\Carve\Extension\Output\Raw|\MarkupCarve\Carve\Extension\Output\Content
+     */
+    private function output(string $html, TypedNode $node, RenderHost $host): Raw|Content
+    {
+        return match (true) {
+            $html === '' && $this->isRestricted() => new Raw(''),
+            $html === '' && $node instanceof BlockExtension => $host->blocks($node->fallback ?? []),
+            $html === '' && $node instanceof InlineExtension => $host->inlines($node->fallback ?? []),
+            default => new Raw($html),
+        };
+    }
+
+    /**
      * @param \MarkupCarve\Carve\Node $node
      * @param \MarkupCarve\Carve\Extension\RenderHost $host
      *
-     * @return string
+     * @return string Empty when the media does not resolve.
      */
     protected function renderEmbed(Node $node, RenderHost $host): string
     {
@@ -150,7 +192,7 @@ class MediaEmbedExtension implements ExtensionProvider
      *
      * @param \MarkupCarve\Carve\Node $node
      *
-     * @return string
+     * @return string Empty when the media does not resolve.
      */
     protected function renderLink(Node $node): string
     {
@@ -224,34 +266,106 @@ class MediaEmbedExtension implements ExtensionProvider
             return null;
         }
 
-        $providers = $this->config['providers'];
-
-        if ($type === $this->config['catchall']) {
-            $media = $this->mediaEmbed->parseUrl($content);
-            // Whitelist also gates the catchall: reject a resolved provider not in the list.
-            if ($media !== null && is_array($providers) && !in_array($media->slug(), $providers, true)) {
-                return null;
-            }
-
-            return $this->applyDimensions($media, $width, $height);
+        $isCatchall = $type === $this->config['catchall'];
+        if (!$isCatchall && !$this->allows($type)) {
+            return null;
+        }
+        if (!$isCatchall && !$this->isUrl($content)) {
+            return $this->applyDimensions($this->playable($this->mediaEmbed->parseId($content, $type)), $width, $height);
         }
 
-        if (is_array($providers) && !in_array($type, $providers, true)) {
+        $permits = fn (string $slug): bool => $isCatchall ? $this->allows($slug) : $slug === $type;
+        $fetches = $this->fetchesPage($content);
+        if ($fetches && !$permits((string)$this->mediaEmbed->getProviderForUrl($content)?->slug)) {
             return null;
         }
 
-        // If content is a full URL, resolve via parseUrl() and enforce that the
-        // detected provider matches the directive name (e.g. :youtube[vimeo URL] -> no embed).
-        if (preg_match('/^https?:\/\//i', $content)) {
-            $media = $this->mediaEmbed->parseUrl($content);
-            if ($media === null || $media->slug() !== $type) {
-                return null;
-            }
-
-            return $this->applyDimensions($media, $width, $height);
+        [$known, $second] = ($fetches ? $this->fetched[$content] ?? null : null) ?? [null, 0];
+        $isFresh = $known !== null && time() - $second < self::LOOKUP_SECONDS;
+        $media = $isFresh ? $known : $this->playable($this->mediaEmbed->parseUrl($content));
+        if ($media === null || !$permits($media->slug())) {
+            return null;
+        }
+        if ($fetches && !$isFresh) {
+            unset($this->fetched[$content]);
+            $this->fetched = array_slice($this->fetched, 1 - self::LOOKUP_LIMIT, null, true) + [$content => [$media, time()]];
         }
 
-        return $this->applyDimensions($this->mediaEmbed->parseId($content, $type), $width, $height);
+        return $this->applyDimensions($media, $width, $height);
+    }
+
+    /**
+     * Whether parseUrl() can request the page of this URL. Only then is the provider looked up first, as that
+     * matches the URL a second time.
+     *
+     * @param string $url
+     *
+     * @return bool
+     */
+    private function fetchesPage(string $url): bool
+    {
+        foreach ($this->mediaEmbed->getHosts() as $host) {
+            if (empty($host['fetch-match'])) {
+                continue;
+            }
+            foreach ((array)$host['url-match'] as $pattern) {
+                if (preg_match('~' . $pattern . '~imu', $url) === 1) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return bool
+     */
+    private function isRestricted(): bool
+    {
+        return is_array($this->config['providers']);
+    }
+
+    /**
+     * Whether the `providers` list, which also gates the catchall, allows this provider.
+     *
+     * @param string $slug
+     *
+     * @return bool
+     */
+    private function allows(string $slug): bool
+    {
+        $providers = $this->config['providers'];
+
+        return !is_array($providers) || in_array($slug, $providers, true);
+    }
+
+    /**
+     * @param string $content
+     *
+     * @return bool
+     */
+    private function isUrl(string $content): bool
+    {
+        return preg_match('/^https?:\/\//i', $content) === 1;
+    }
+
+    /**
+     * The media object, or null for a provider that offers oEmbed only and so has no iframe to write.
+     *
+     * @param \MediaEmbed\Object\MediaObject|null $media
+     *
+     * @return \MediaEmbed\Object\MediaObject|null
+     */
+    private function playable(?MediaObject $media): ?MediaObject
+    {
+        try {
+            $media?->getEmbedSrc();
+        } catch (EmbedCodeUnavailableException) {
+            return null;
+        }
+
+        return $media;
     }
 
     /**
@@ -293,23 +407,28 @@ class MediaEmbedExtension implements ExtensionProvider
             return null;
         }
 
-        $providers = $this->config['providers'];
-        $isUrl = preg_match('/^https?:\/\//i', $content) === 1;
-        $media = $isUrl ? $this->mediaEmbed->parseUrl($content) : null;
-
-        if ($type === $this->config['catchall']) {
-            if ($media === null) {
-                return [MediaEmbedLinter::RULE_UNRESOLVED, sprintf('No provider recognizes "%s", so nothing is embedded.', $content)];
-            }
-
-            return [MediaEmbedLinter::RULE_PROVIDER_NOT_ALLOWED, sprintf('"%s" resolves to provider "%s", which the providers list does not allow.', $content, $media->slug())];
-        }
-
-        if (is_array($providers) && !in_array($type, $providers, true)) {
+        $isCatchall = $type === $this->config['catchall'];
+        if (!$isCatchall && !$this->allows($type)) {
             return [MediaEmbedLinter::RULE_PROVIDER_NOT_ALLOWED, sprintf('Provider "%s" is not in the providers list, so nothing is embedded.', $type)];
         }
-        if ($isUrl && $media !== null) {
-            return [MediaEmbedLinter::RULE_UNRESOLVED, sprintf('"%s" is a %s URL, not a %s one, so nothing is embedded.', $content, $media->slug(), $type)];
+
+        $isUrl = $this->isUrl($content);
+        $provider = $isCatchall || $isUrl ? $this->mediaEmbed->getProviderForUrl($content) : $this->mediaEmbed->getProvider($type);
+        $slug = $provider->slug ?? $type;
+        if ($isCatchall && $provider === null) {
+            return [MediaEmbedLinter::RULE_UNRESOLVED, sprintf('No provider recognizes "%s", so nothing is embedded.', $content)];
+        }
+        if ($isCatchall && !$this->allows($slug)) {
+            return [MediaEmbedLinter::RULE_PROVIDER_NOT_ALLOWED, sprintf('"%s" resolves to provider "%s", which the providers list does not allow.', $content, $slug)];
+        }
+        if (!$isCatchall && $slug !== $type) {
+            return [MediaEmbedLinter::RULE_UNRESOLVED, sprintf('"%s" is a %s URL, not a %s one, so nothing is embedded.', $content, $slug, $type)];
+        }
+        if ($provider !== null && $provider->iframePlayer === null) {
+            return [MediaEmbedLinter::RULE_UNRESOLVED, sprintf('Provider "%s" offers no iframe player for "%s", so nothing is embedded.', $slug, $content)];
+        }
+        if ($provider !== null && ($isCatchall || $isUrl)) {
+            return [MediaEmbedLinter::RULE_UNRESOLVED, sprintf('The lookup of "%s" at provider "%s" failed, so nothing is embedded.', $content, $slug)];
         }
 
         return [MediaEmbedLinter::RULE_UNRESOLVED, sprintf('"%s" is not a %s URL or id, so nothing is embedded.', $content, $type)];
