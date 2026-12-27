@@ -128,7 +128,7 @@ class MediaEmbedExtension implements ExtensionProvider
     protected function claim(Claim $claim): ?TypedNode
     {
         $claimed = TypedTree::toInternal($claim->typedNode());
-        $content = $this->extractChildText($claimed);
+        $content = $this->content($claimed);
         $media = $this->resolveNode($claim->name, $content, self::attrs($claimed));
         if ($media === null) {
             return null;
@@ -271,11 +271,6 @@ class MediaEmbedExtension implements ExtensionProvider
             return null;
         }
         if (!$isCatchall && !$this->isUrl($content)) {
-            // A bare mention or tag is no id; as one it would give a player without a video.
-            if (preg_match('/^(?:#|@[^\/]*$)/', $content) === 1) {
-                return null;
-            }
-
             return $this->applyDimensions($this->playable($this->mediaEmbed->parseId($content, $type)), $width, $height);
         }
 
@@ -404,7 +399,7 @@ class MediaEmbedExtension implements ExtensionProvider
             return null;
         }
 
-        $content = trim($this->extractChildText($node));
+        $content = trim($this->content($node));
         if ($content === '') {
             return [MediaEmbedLinter::RULE_UNRESOLVED, sprintf('"%s%s[]" names no media, so nothing is embedded.', $node->type === 'leaf_extension' ? '::' : ':', $type)];
         }
@@ -491,7 +486,7 @@ class MediaEmbedExtension implements ExtensionProvider
         // The engine's source record keeps the escapes that the plain content has lost, but is stale once the props were edited.
         $body = (string)($node->f['source']['body'] ?? '');
         if (preg_replace('/\\\\([[:punct:]])/', '$1', $body) !== $content) {
-            $body = addcslashes($content, '\\[]{}<*_`~^');
+            $body = addcslashes($content, '\\/[]{}<*_`~^');
         }
         $source = ($node->type === 'block_extension' ? '::' : ':') . ($props['type'] ?? '') . '[' . $body . ']'
             . $this->attributeBlock(self::attrs($node));
@@ -558,6 +553,23 @@ class MediaEmbedExtension implements ExtensionProvider
     private function attribute(string $name, string $value): string
     {
         return $name . '="' . str_replace(['\\', '"'], ['\\\\', '\\"'], $value) . '"';
+    }
+
+    /**
+     * The written URL or id. A mention or tag on its own is neither; as an id it would give a player without a video.
+     *
+     * @param \MarkupCarve\Carve\Node $node
+     *
+     * @return string
+     */
+    private function content(Node $node): string
+    {
+        $children = $node->children ?? [];
+        if (count($children) === 1 && in_array($children[0]->type, ['mention', 'tag'], true)) {
+            return '';
+        }
+
+        return $this->extractChildText($node);
     }
 
     /**

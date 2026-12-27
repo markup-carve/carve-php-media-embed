@@ -671,6 +671,7 @@ class MediaEmbedExtensionTest extends TestCase
             $this->assertCount(1, (new MediaEmbedLinter())->lint($source));
         }
         $this->assertStringContainsString('<iframe', $this->convert('::odysee[@channel:a/video-title:b]'));
+        $this->assertStringContainsString('<iframe', $this->convert(':youtube[@123]'));
     }
 
     /**
@@ -685,7 +686,6 @@ class MediaEmbedExtensionTest extends TestCase
             ':media[https://www.tiktok.com/\\@username/video/7123456789012345678]' => ':media[https://www.tiktok.com/\\@username/video/7123456789012345678]',
             ':media[https://www.tiktok.com/@username/video/7123456789012345678]' => ':media[https://www.tiktok.com/@username/video/7123456789012345678]',
             '::youtube[a\\]b]' => '::youtube[a\\]b]',
-            '::mastodon[https://mastodon.social/@Mastodon/123?x=*a\\]b*]' => '::mastodon[https://mastodon.social/@Mastodon/123?x=a\\]b]',
         ];
         foreach ($sources as $source => $expected) {
             $html = $this->convert($source);
@@ -696,6 +696,21 @@ class MediaEmbedExtensionTest extends TestCase
             $stamp = html_entity_decode($matches[1], ENT_QUOTES);
             $this->assertSame($expected, $stamp);
             $this->assertSame($html, $this->convert($stamp));
+        }
+    }
+
+    /**
+     * Content with inline markup is written back as its plain text, with every delimiter escaped.
+     *
+     * @return void
+     */
+    public function testSourceStampOfContentWithMarkupRecreatesTheEmbed(): void
+    {
+        foreach (['/123?x=*a\\]b*', '\\/123/?x=*hi*'] as $end) {
+            $html = $this->convert('::mastodon[https://mastodon.social/@Mastodon' . $end . ']');
+            preg_match('/data-carve-source="([^"]*)"/', $html, $matches);
+            $this->assertStringContainsString('<iframe', $html);
+            $this->assertSame($this->src($html), $this->src($this->convert(html_entity_decode($matches[1] ?? '', ENT_QUOTES))));
         }
     }
 
