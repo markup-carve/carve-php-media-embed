@@ -96,10 +96,10 @@ class MediaEmbedLinter
         if ($node->type === 'comment' && ($node->f['form'] ?? null) === 'line' && $node->start >= 0) {
             $marker = strpos($source, '%%', $node->start);
             if (
-                $marker !== false && ($source[$marker + 2] ?? '') === ' ' && ($source[$marker + 3] ?? '') !== ' '
-                && preg_match('/\Acarve-lint-(disable-next-line|disable-line|disable|enable)(?:[ ,](.*))?\z/s', (string)($node->f['value'] ?? ''), $match)
+                $marker !== false && ($source[$marker + 2] ?? '') === ' '
+                && preg_match('/^carve-lint-(disable-next-line|disable-line|disable|enable)(?:[ \t,]+(.*))?$/', (string)($node->f['value'] ?? ''), $match)
             ) {
-                $directives[] = [$node->start, $match[1], preg_split('/[ ,]+/', $match[2] ?? '', -1, PREG_SPLIT_NO_EMPTY) ?: []];
+                $directives[] = [$node->start, $match[1], preg_split('/[ ,]+/', trim($match[2] ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: []];
             }
         }
 
