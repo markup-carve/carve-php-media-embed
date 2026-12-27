@@ -48,11 +48,13 @@ of that same provider as the content.
 :youtube[https://www.youtube.com/watch?v=dQw4w9WgXcQ]
 :youtube[https://youtu.be/dQw4w9WgXcQ]
 :vimeo[123456789]
-:spotify[track/6rqhFgbbKwnb9MLmUQDhG6]
+:spotify[https://open.spotify.com/track/6rqhFgbbKwnb9MLmUQDhG6]
 ```
 
 When the content is a bare ID it is resolved via `MediaEmbed::parseId()` using the directive
-name as the host slug. When the content starts with `http://` or `https://` it is resolved
+name as the host slug. This works for providers whose ID alone identifies the media. Some
+need more than that, for example Spotify, Instagram and Facebook: their player URL also holds
+the media type or the page, so pass the full URL. When the content starts with `http://` or `https://` it is resolved
 via `MediaEmbed::parseUrl()` and the detected provider slug must match the directive name -
 a URL that resolves to a different provider is ignored and leaves the directive unhandled (no
 embed is produced). Use `:media[URL]` if you want automatic provider detection without
