@@ -59,9 +59,20 @@ class MediaEmbedExtension implements ExtensionProvider
     protected array $config;
 
     /**
+     * @var int
+     */
+    private const LOOKUP_SECONDS = 60;
+
+    /**
+     * @var int
+     */
+    private const LOOKUP_LIMIT = 100;
+
+    /**
      * Resolved URLs of providers that need an HTTP lookup, so the claim, the output and the linter share one lookup.
+     * The newest ones only, and only for a short time, as one extension can serve a long-running process.
      *
-     * @var array<string, \MediaEmbed\Object\MediaObject>
+     * @var array<string, array{0: \MediaEmbed\Object\MediaObject, 1: int}> Media and the second it was fetched.
      */
     private array $fetched = [];
 
@@ -269,12 +280,15 @@ class MediaEmbedExtension implements ExtensionProvider
             return null;
         }
 
-        $media = ($fetches ? $this->fetched[$content] ?? null : null) ?? $this->playable($this->mediaEmbed->parseUrl($content));
+        [$known, $second] = ($fetches ? $this->fetched[$content] ?? null : null) ?? [null, 0];
+        $isFresh = $known !== null && time() - $second < self::LOOKUP_SECONDS;
+        $media = $isFresh ? $known : $this->playable($this->mediaEmbed->parseUrl($content));
         if ($media === null || !$permits($media->slug())) {
             return null;
         }
-        if ($fetches) {
-            $this->fetched[$content] = $media;
+        if ($fetches && !$isFresh) {
+            unset($this->fetched[$content]);
+            $this->fetched = array_slice($this->fetched, 1 - self::LOOKUP_LIMIT, null, true) + [$content => [$media, time()]];
         }
 
         return $this->applyDimensions($media, $width, $height);
@@ -315,8 +329,9 @@ class MediaEmbedExtension implements ExtensionProvider
     {
         $props = is_array($node->f['props'] ?? null) ? $node->f['props'] : [];
         $type = (string)($props['type'] ?? '');
-        if ($type === $this->config['catchall']) {
-            $type = (string)$this->mediaEmbed->getProviderForUrl((string)($props['content'] ?? ''))?->slug;
+        $content = (string)($props['content'] ?? '');
+        if ($type === $this->config['catchall'] || $this->isUrl($content)) {
+            $type = (string)$this->mediaEmbed->getProviderForUrl($content)?->slug;
         }
 
         return !$this->allows($type);

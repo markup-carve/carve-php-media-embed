@@ -166,6 +166,26 @@ class ProviderLookupTest extends TestCase
             }
             $this->assertStringNotContainsString('vimeo', Carve::writeTo('markdown', $tree, TestOptions::from(['extensions' => $restricted])));
         }
+
+        // A catchall with the name of an allowed provider can have claimed any URL.
+        $renamed = [new MediaEmbedExtension(null, ['catchall' => 'youtube'])];
+        $tree = Carve::parse('::youtube[https://vimeo.com/123456789]', TestOptions::from(['extensions' => $renamed]));
+        $this->assertStringNotContainsString('vimeo', Carve::render($tree, TestOptions::from(['extensions' => $restricted])));
+    }
+
+    /**
+     * @return void
+     */
+    public function testLookupsAreKeptInALimitedNumber(): void
+    {
+        $client = $this->client(array_fill(0, 102, self::PLAYER));
+        $options = TestOptions::from(['extensions' => [new MediaEmbedExtension(new MediaEmbed(httpClient: $client))]]);
+        $requests = [];
+        foreach ([...range(0, 100), 100, 0] as $i) {
+            Carve::render('::media[https://www.screencast.com/t/Hh4ulI' . $i . ']', $options);
+            $requests[] = $client->requests;
+        }
+        $this->assertSame([101, 101, 102], array_slice($requests, -3));
     }
 
     /**
