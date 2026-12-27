@@ -69,10 +69,10 @@ class MediaEmbedExtension implements ExtensionProvider
     private const LOOKUP_LIMIT = 1000;
 
     /**
-     * Resolved URLs of providers that need an HTTP lookup, so the claim, the output and the linter share one lookup.
+     * Results for URLs of providers that need an HTTP lookup, so the claim, the output and the linter share one lookup.
      * The newest ones only, and only for a short time, as one extension can serve a long-running process.
      *
-     * @var array<string, array{0: \MediaEmbed\Object\MediaObject, 1: int}> Media and the second it was fetched.
+     * @var array<string, array{0: \MediaEmbed\Object\MediaObject|null, 1: int}> Media, null for a failed lookup, and the second it was fetched.
      */
     private array $fetched = [];
 
@@ -281,15 +281,15 @@ class MediaEmbedExtension implements ExtensionProvider
             return null;
         }
 
-        [$known, $second] = ($fetches ? $this->fetched[$content] ?? null : null) ?? [null, 0];
-        $isFresh = $known !== null && time() - $second < self::LOOKUP_SECONDS;
-        $media = $isFresh ? $known : $this->playable($this->mediaEmbed->parseUrl($content));
-        if ($media === null || !$permits($media->slug())) {
-            return null;
-        }
+        $known = $fetches ? $this->fetched[$content] ?? null : null;
+        $isFresh = $known !== null && time() - $known[1] < self::LOOKUP_SECONDS;
+        $media = $isFresh ? $known[0] : $this->playable($this->mediaEmbed->parseUrl($content));
         if ($fetches && !$isFresh) {
             unset($this->fetched[$content]);
             $this->fetched = array_slice($this->fetched, 1 - self::LOOKUP_LIMIT, null, true) + [$content => [$media, time()]];
+        }
+        if ($media === null || !$permits($media->slug())) {
+            return null;
         }
 
         return $this->applyDimensions($media, $width, $height);

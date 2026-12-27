@@ -239,6 +239,9 @@ gives the line of an offset.
 | `media-embed-unresolved` | The directive is the catchall or a known provider, but no provider recognizes the URL, the URL belongs to a different provider, the provider has no iframe player, its page lookup failed, or the content is empty. |
 | `media-embed-provider-not-allowed` | The provider is known but missing from the `providers` allowlist. |
 
+The extension instance keeps the result of a page lookup for a minute, also a failed one, so
+linting after rendering does not request the page again.
+
 Generic inline extensions (`:name[...]`, including `:kbd[...]`) are not reported by this media embed linter. Write keyboard semantic spans as `[text]{kbd}`.
 
 `Carve::lint()` drops its own findings under `carve-lint-*` suppression comments,

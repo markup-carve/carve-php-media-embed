@@ -12,6 +12,7 @@ use MediaEmbed\Http\HttpClientInterface;
 use MediaEmbed\MediaEmbed;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 
 /**
  * Providers without an iframe player, and providers whose page is requested to find the embed.
@@ -200,6 +201,25 @@ class ProviderLookupTest extends TestCase
             $this->lint(new MediaEmbedExtension(new MediaEmbed(httpClient: $client)), '::media[' . self::URL . ']'),
         );
         $this->assertSame(1, $client->requests);
+    }
+
+    /**
+     * @return void
+     */
+    public function testFailedLookupIsRememberedForAMinute(): void
+    {
+        $client = $this->client([null, self::PLAYER]);
+        $extension = new MediaEmbedExtension(new MediaEmbed(httpClient: $client));
+        $source = '::media[' . self::URL . "]\n\n::screencast[" . self::URL . ']';
+
+        $this->assertStringNotContainsString('<iframe', Carve::render($source, TestOptions::from(['extensions' => [$extension]])));
+        $this->assertCount(2, $this->lint($extension, $source));
+        $this->assertSame(1, $client->requests);
+
+        $fetched = new ReflectionProperty(MediaEmbedExtension::class, 'fetched');
+        $fetched->setValue($extension, [self::URL => [null, time() - 60]]);
+        $this->assertSame([], $this->lint($extension, $source));
+        $this->assertSame(2, $client->requests);
     }
 
     /**
