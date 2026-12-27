@@ -155,4 +155,49 @@ class MediaEmbedLinterTest extends TestCase
             $this->assertSame($embeds, (new MediaEmbedLinter())->lint($source) === [], $source);
         }
     }
+
+    /**
+     * @return void
+     */
+    public function testDirectivesOutsideChildListsAreReported(): void
+    {
+        $sources = [
+            "| x |\n^ Clip :media[bad]" => ['/children/0/caption/children/0/children/1', 13, 24],
+            "> q\n^ Clip :media[bad]" => ['/children/0/caption/children/0/children/1', 11, 22],
+            "![a](b.png)\n^ Clip :media[bad]" => ['/children/0/caption/children/0/children/1', 19, 30],
+            "::: note \"Title :media[bad]\"\nx\n:::" => ['/children/0/title/1', 16, 27],
+        ];
+        foreach ($sources as $source => [$path, $start, $end]) {
+            $diagnostics = (new MediaEmbedLinter())->lint($source);
+            $this->assertCount(1, $diagnostics, $source);
+            $this->assertSame(MediaEmbedLinter::RULE_UNRESOLVED, $diagnostics[0]->code->value);
+            $this->assertSame($path, $diagnostics[0]->path);
+            $this->assertSame([$start, $end], [$diagnostics[0]->range?->startOffset, $diagnostics[0]->range?->endOffset]);
+        }
+        $this->assertSame([], (new MediaEmbedLinter())->lint("| x |\n^ Clip :youtube[dQw4w9WgXcQ]"));
+    }
+
+    /**
+     * @return void
+     */
+    public function testWarningsAreInSourceOrder(): void
+    {
+        $diagnostics = (new MediaEmbedLinter())->lint("::: note \"T :media[one]\"\n:media[two]\n:::");
+
+        $this->assertSame([12, 25], array_map(static fn (Diagnostic $d): ?int => $d->range?->startOffset, $diagnostics));
+    }
+
+    /**
+     * A comma ends the keyword as in the core linter (C2-B-215).
+     *
+     * @return void
+     */
+    public function testControlCommentAcceptsAComma(): void
+    {
+        foreach ([' ', ',', ', ', ', other,'] as $separator) {
+            $source = '%% carve-lint-disable-next-line' . $separator . MediaEmbedLinter::RULE_UNRESOLVED . "\n:media[bad]";
+            $this->assertSame([], (new MediaEmbedLinter())->lint($source), $source);
+        }
+        $this->assertCount(1, (new MediaEmbedLinter())->lint("%% carve-lint-disable-next-lines\n:media[bad]"));
+    }
 }
