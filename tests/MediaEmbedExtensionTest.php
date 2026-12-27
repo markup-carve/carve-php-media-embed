@@ -6,8 +6,11 @@ namespace MarkupCarve\MediaEmbed\Test;
 
 use MarkupCarve\Carve\Ast\Enum\BlockExtensionForm;
 use MarkupCarve\Carve\Ast\Enum\InlineExtensionForm;
+use MarkupCarve\Carve\Ast\Node\BlockExtension;
+use MarkupCarve\Carve\Ast\Value\JsonValue;
 use MarkupCarve\Carve\Carve;
 use MarkupCarve\MediaEmbed\MediaEmbedExtension;
+use MarkupCarve\MediaEmbed\MediaEmbedLinter;
 use PHPUnit\Framework\TestCase;
 
 class MediaEmbedExtensionTest extends TestCase
@@ -630,5 +633,103 @@ class MediaEmbedExtensionTest extends TestCase
         $this->assertStringContainsString('<iframe', $html);
         $this->assertStringContainsString('embed/aqz-KE-bpKQ', $html);
         $this->assertStringContainsString('title="x"', $html);
+    }
+
+    /**
+     * Carve reads `@name` in a URL as a mention, which has no text children.
+     *
+     * @return void
+     */
+    public function testUrlKeepsItsUsername(): void
+    {
+        $sources = [
+            ':media[https://www.tiktok.com/@username/video/7123456789012345678]' => 'https://www.tiktok.com/embed/v2/7123456789012345678?',
+            '::tiktok[https://www.tiktok.com/@some.user_name/video/7123456789012345678]' => 'https://www.tiktok.com/embed/v2/7123456789012345678?',
+            '::mastodon[https://mastodon.social/@Mastodon/117717532634152564]' => 'https://mastodon.social/@Mastodon/117717532634152564/embed?',
+        ];
+        foreach ($sources as $source => $src) {
+            $this->assertStringStartsWith($src, $this->src($this->convert($source)));
+            $this->assertSame([], (new MediaEmbedLinter())->lint($source));
+        }
+    }
+
+    /**
+     * @return void
+     */
+    public function testLinterQuotesMentionsAndTagsAsWritten(): void
+    {
+        $this->assertStringContainsString('"https://example.com/@me/#top"', (new MediaEmbedLinter())->lint(':media[https://example.com/@me/#top]')[0]->message);
+    }
+
+    /**
+     * @return void
+     */
+    public function testBareMentionOrTagIsNoId(): void
+    {
+        foreach ([':youtube[#music]', ':youtube[@name]', ':youtube[ @name ]'] as $source) {
+            $this->assertStringNotContainsString('<iframe', $this->convert($source));
+            $this->assertCount(1, (new MediaEmbedLinter())->lint($source));
+        }
+        $this->assertStringContainsString('<iframe', $this->convert('::odysee[@channel:a/video-title:b]'));
+        $this->assertStringContainsString('<iframe', $this->convert(':youtube[@123]'));
+    }
+
+    /**
+     * @return void
+     */
+    public function testSourceStampRecreatesTheEmbed(): void
+    {
+        $sources = [
+            '::youtube[dQw4w9WgXcQ]{class="w-1/2" start=90}' => '::youtube[dQw4w9WgXcQ]{class="w-1/2" start="90"}',
+            ':youtube[dQw4w9WgXcQ]{.a class="md:w-1/2 b"}' => ':youtube[dQw4w9WgXcQ]{.a class="md:w-1/2" .b}',
+            ':youtube[dQw4w9WgXcQ]{id="a b"}' => ':youtube[dQw4w9WgXcQ]{id="a b"}',
+            ':media[https://www.tiktok.com/\\@username/video/7123456789012345678]' => ':media[https://www.tiktok.com/\\@username/video/7123456789012345678]',
+            ':media[https://www.tiktok.com/@username/video/7123456789012345678]' => ':media[https://www.tiktok.com/@username/video/7123456789012345678]',
+            '::youtube[a\\]b]' => '::youtube[a\\]b]',
+        ];
+        foreach ($sources as $source => $expected) {
+            $html = $this->convert($source);
+            $this->assertStringContainsString('<iframe', $html, $source);
+            if (preg_match('/data-carve-source="([^"]*)"/', $html, $matches) !== 1) {
+                $this->fail('no source stamp in ' . $html);
+            }
+            $stamp = html_entity_decode($matches[1], ENT_QUOTES);
+            $this->assertSame($expected, $stamp);
+            $this->assertSame($html, $this->convert($stamp));
+        }
+    }
+
+    /**
+     * Content with inline markup is written back as its plain text, with every delimiter escaped.
+     *
+     * @return void
+     */
+    public function testSourceStampOfContentWithMarkupRecreatesTheEmbed(): void
+    {
+        $url = 'https://mastodon.social/@Mastodon';
+        foreach (['::mastodon[' . $url . '/123?x=*a\\]b*]', '::mastodon[' . $url . '\\/123/?x=*hi*]', ':youtube[*\\@name*]'] as $source) {
+            $html = $this->convert($source);
+            preg_match('/data-carve-source="([^"]*)"/', $html, $matches);
+            $this->assertStringContainsString('<iframe', $html);
+            $this->assertSame($this->src($html), $this->src($this->convert(html_entity_decode($matches[1] ?? '', ENT_QUOTES))));
+        }
+    }
+
+    /**
+     * An edited tree keeps the source record of the parse.
+     *
+     * @return void
+     */
+    public function testSourceStampFollowsEditedProps(): void
+    {
+        $options = TestOptions::from(['extensions' => [new MediaEmbedExtension()]]);
+        $tree = Carve::parse('::youtube[dQw4w9WgXcQ]', $options);
+        $embed = $tree->children[0];
+        $this->assertInstanceOf(BlockExtension::class, $embed);
+        $edited = $embed->withProps(new JsonValue('{"type":"youtube","content":"aqz-KE]bpKQ"}'));
+        $html = Carve::render($tree->withChildren([$edited]), $options);
+
+        $this->assertStringContainsString('embed/aqz-KE]bpKQ', $html);
+        $this->assertStringContainsString('data-carve-source="::youtube[aqz-KE\\]bpKQ]"', $html);
     }
 }

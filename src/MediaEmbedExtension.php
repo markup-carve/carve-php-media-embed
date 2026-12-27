@@ -128,7 +128,7 @@ class MediaEmbedExtension implements ExtensionProvider
     protected function claim(Claim $claim): ?TypedNode
     {
         $claimed = TypedTree::toInternal($claim->typedNode());
-        $content = $this->extractChildText($claimed);
+        $content = $this->content($claimed);
         $media = $this->resolveNode($claim->name, $content, self::attrs($claimed));
         if ($media === null) {
             return null;
@@ -399,7 +399,7 @@ class MediaEmbedExtension implements ExtensionProvider
             return null;
         }
 
-        $content = trim($this->extractChildText($node));
+        $content = trim($this->content($node));
         if ($content === '') {
             return [MediaEmbedLinter::RULE_UNRESOLVED, sprintf('"%s%s[]" names no media, so nothing is embedded.', $node->type === 'leaf_extension' ? '::' : ':', $type)];
         }
@@ -482,7 +482,13 @@ class MediaEmbedExtension implements ExtensionProvider
     private function stampSource(string $html, Node $node): string
     {
         $props = is_array($node->f['props'] ?? null) ? $node->f['props'] : [];
-        $source = ($node->type === 'block_extension' ? '::' : ':') . ($props['type'] ?? '') . '[' . ($props['content'] ?? '') . ']'
+        $content = (string)($props['content'] ?? '');
+        // The engine's source record keeps the escapes that the plain content has lost, but is stale once the props were edited.
+        $body = (string)($node->f['source']['body'] ?? '');
+        if (preg_replace('/\\\\([[:punct:]])/', '$1', $body) !== $content) {
+            $body = addcslashes($content, '\\/[]{}<*_`~^@#');
+        }
+        $source = ($node->type === 'block_extension' ? '::' : ':') . ($props['type'] ?? '') . '[' . $body . ']'
             . $this->attributeBlock(self::attrs($node));
         $stamp = 'data-carve-source="' . htmlspecialchars($source, ENT_QUOTES, 'UTF-8') . '"';
 
@@ -499,7 +505,8 @@ class MediaEmbedExtension implements ExtensionProvider
      * string when it carries none.
      *
      * Order is `#id`, then one `.class` per class in list order, then the
-     * remaining key-value attributes in the order the parser merged them.
+     * remaining key-value attributes in the order the parser merged them. An id
+     * or class the shorthand cannot hold is written as `id="..."` or `class="..."`.
      *
      * @param \MarkupCarve\Carve\Attrs|null $attrs
      *
@@ -513,19 +520,56 @@ class MediaEmbedExtension implements ExtensionProvider
         $parts = [];
 
         if (($attrs->id ?? '') !== '') {
-            $parts[] = '#' . $attrs->id;
+            $parts[] = $this->isShorthandName($attrs->id) ? '#' . $attrs->id : $this->attribute('id', $attrs->id);
         }
 
         foreach ($attrs->classes as $class) {
-            $parts[] = '.' . $class;
+            $parts[] = $this->isShorthandName($class) ? '.' . $class : $this->attribute('class', $class);
         }
 
         foreach ($attrs->pairs as [$name, $value]) {
-            $escaped = str_replace(['\\', '"'], ['\\\\', '\\"'], $value);
-            $parts[] = $name . '="' . $escaped . '"';
+            $parts[] = $this->attribute($name, $value);
         }
 
         return $parts === [] ? '' : '{' . implode(' ', $parts) . '}';
+    }
+
+    /**
+     * @param string $name
+     *
+     * @return bool
+     */
+    private function isShorthandName(string $name): bool
+    {
+        return preg_match('/\A[A-Za-z0-9_-]+\z/', $name) === 1;
+    }
+
+    /**
+     * @param string $name
+     * @param string $value
+     *
+     * @return string
+     */
+    private function attribute(string $name, string $value): string
+    {
+        return $name . '="' . str_replace(['\\', '"'], ['\\\\', '\\"'], $value) . '"';
+    }
+
+    /**
+     * The written URL or id. A mention or tag on its own is neither; as an id it would give a player without a video.
+     *
+     * @param \MarkupCarve\Carve\Node $node
+     *
+     * @return string
+     */
+    private function content(Node $node): string
+    {
+        $children = array_values(array_filter($node->children ?? [], fn (Node $child): bool => $child->type !== 'text' || trim((string)($child->f['value'] ?? '')) !== ''));
+        if (count($children) === 1 && in_array($children[0]->type, ['mention', 'tag'], true)) {
+            return '';
+        }
+
+        return $this->extractChildText($node);
     }
 
     /**
@@ -539,8 +583,13 @@ class MediaEmbedExtension implements ExtensionProvider
     {
         $text = '';
         foreach ($node->children ?? [] as $child) {
-            // Smart punctuation keeps its source spelling: an id or URL means the typed bytes.
-            $value = $child->type === 'smart_punctuation' ? ($child->f['source'] ?? null) : ($child->f['value'] ?? null);
+            // Smart punctuation, mentions and tags keep their source spelling: an id or URL means the typed bytes.
+            $value = match ($child->type) {
+                'smart_punctuation' => $child->f['source'] ?? null,
+                'mention' => '@' . ($child->f['target'] ?? ''),
+                'tag' => '#' . ($child->f['name'] ?? ''),
+                default => $child->f['value'] ?? null,
+            };
             $text .= is_string($value) ? $value : $this->extractChildText($child);
         }
 
