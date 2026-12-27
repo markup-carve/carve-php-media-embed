@@ -61,7 +61,8 @@ embed is produced). Use `:media[URL]` if you want automatic provider detection w
 enforcing a match.
 
 Any of the [30+ supported provider slugs](https://github.com/dereuromark/media-embed/blob/master/docs/supported.md)
-can be used as a directive name.
+can be used as a directive name. A provider that offers oEmbed only (such as Flickr, Tumblr,
+Bluesky and Speaker Deck) has no iframe player, so its directives are not claimed.
 
 **Produced output (interactive HTML):**
 
@@ -235,7 +236,7 @@ gives the line of an offset.
 
 | Rule | Reported when |
 |---|---|
-| `media-embed-unresolved` | The directive is the catchall or a known provider, but no provider recognizes the URL, the URL belongs to a different provider, or the content is empty. |
+| `media-embed-unresolved` | The directive is the catchall or a known provider, but no provider recognizes the URL, the URL belongs to a different provider, the provider has no iframe player, its page lookup failed, or the content is empty. |
 | `media-embed-provider-not-allowed` | The provider is known but missing from the `providers` allowlist. |
 
 Generic inline extensions (`:name[...]`, including `:kbd[...]`) are not reported by this media embed linter. Write keyboard semantic spans as `[text]{kbd}`.
