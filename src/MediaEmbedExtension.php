@@ -486,7 +486,7 @@ class MediaEmbedExtension implements ExtensionProvider
         // The engine's source record keeps the escapes that the plain content has lost, but is stale once the props were edited.
         $body = (string)($node->f['source']['body'] ?? '');
         if (preg_replace('/\\\\([[:punct:]])/', '$1', $body) !== $content) {
-            $body = addcslashes($content, '\\/[]{}<*_`~^');
+            $body = addcslashes($content, '\\/[]{}<*_`~^@#');
         }
         $source = ($node->type === 'block_extension' ? '::' : ':') . ($props['type'] ?? '') . '[' . $body . ']'
             . $this->attributeBlock(self::attrs($node));
@@ -564,7 +564,7 @@ class MediaEmbedExtension implements ExtensionProvider
      */
     private function content(Node $node): string
     {
-        $children = $node->children ?? [];
+        $children = array_values(array_filter($node->children ?? [], fn (Node $child): bool => $child->type !== 'text' || trim((string)($child->f['value'] ?? '')) !== ''));
         if (count($children) === 1 && in_array($children[0]->type, ['mention', 'tag'], true)) {
             return '';
         }

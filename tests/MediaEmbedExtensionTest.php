@@ -666,7 +666,7 @@ class MediaEmbedExtensionTest extends TestCase
      */
     public function testBareMentionOrTagIsNoId(): void
     {
-        foreach ([':youtube[#music]', ':youtube[@name]'] as $source) {
+        foreach ([':youtube[#music]', ':youtube[@name]', ':youtube[ @name ]'] as $source) {
             $this->assertStringNotContainsString('<iframe', $this->convert($source));
             $this->assertCount(1, (new MediaEmbedLinter())->lint($source));
         }
@@ -706,8 +706,9 @@ class MediaEmbedExtensionTest extends TestCase
      */
     public function testSourceStampOfContentWithMarkupRecreatesTheEmbed(): void
     {
-        foreach (['/123?x=*a\\]b*', '\\/123/?x=*hi*'] as $end) {
-            $html = $this->convert('::mastodon[https://mastodon.social/@Mastodon' . $end . ']');
+        $url = 'https://mastodon.social/@Mastodon';
+        foreach (['::mastodon[' . $url . '/123?x=*a\\]b*]', '::mastodon[' . $url . '\\/123/?x=*hi*]', ':youtube[*\\@name*]'] as $source) {
+            $html = $this->convert($source);
             preg_match('/data-carve-source="([^"]*)"/', $html, $matches);
             $this->assertStringContainsString('<iframe', $html);
             $this->assertSame($this->src($html), $this->src($this->convert(html_entity_decode($matches[1] ?? '', ENT_QUOTES))));
