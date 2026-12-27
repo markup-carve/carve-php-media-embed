@@ -66,7 +66,7 @@ class MediaEmbedExtension implements ExtensionProvider
     /**
      * @var int
      */
-    private const LOOKUP_LIMIT = 100;
+    private const LOOKUP_LIMIT = 1000;
 
     /**
      * Resolved URLs of providers that need an HTTP lookup, so the claim, the output and the linter share one lookup.
@@ -110,7 +110,7 @@ class MediaEmbedExtension implements ExtensionProvider
                     renderer: fn (TypedNode $node, RenderHost $host): Raw|Content => $this->output($this->renderEmbed(TypedTree::toInternal($node), $host), $node, $host),
                     buildTimeRenderer: fn (TypedNode $node, RenderHost $host): Raw|Content => $this->output($this->renderLink(TypedTree::toInternal($node)), $node, $host),
                     trustedRaw: true,
-                ))->withExporter(ExportTarget::Markdown, fn (TypedNode $node, ExportHost $host): string => $this->markdownLink(TypedTree::toInternal($node)) ?: ($this->isExcluded(TypedTree::toInternal($node)) ? '' : $host->fallback()));
+                ))->withExporter(ExportTarget::Markdown, fn (TypedNode $node, ExportHost $host): string => $this->markdownLink(TypedTree::toInternal($node)) ?: ($this->isRestricted() ? '' : $host->fallback()));
             }
         }
 
@@ -149,8 +149,8 @@ class MediaEmbedExtension implements ExtensionProvider
     }
 
     /**
-     * The written HTML, or the fallback the claim stored where the media no longer resolves. An excluded provider
-     * gets no fallback, as that links to its player.
+     * The written HTML, or the fallback the claim stored where the media no longer resolves. With a
+     * `providers` list there is no fallback, as it can link to the player of an excluded provider.
      *
      * @param string $html
      * @param \MarkupCarve\Carve\Ast\Node $node
@@ -161,7 +161,7 @@ class MediaEmbedExtension implements ExtensionProvider
     private function output(string $html, TypedNode $node, RenderHost $host): Raw|Content
     {
         return match (true) {
-            $html === '' && $this->isExcluded(TypedTree::toInternal($node)) => new Raw(''),
+            $html === '' && $this->isRestricted() => new Raw(''),
             $html === '' && $node instanceof BlockExtension => $host->blocks($node->fallback ?? []),
             $html === '' && $node instanceof InlineExtension => $host->inlines($node->fallback ?? []),
             default => new Raw($html),
@@ -319,22 +319,11 @@ class MediaEmbedExtension implements ExtensionProvider
     }
 
     /**
-     * Whether the `providers` list excludes the provider of an embed that was claimed under other options.
-     *
-     * @param \MarkupCarve\Carve\Node $node
-     *
      * @return bool
      */
-    private function isExcluded(Node $node): bool
+    private function isRestricted(): bool
     {
-        $props = is_array($node->f['props'] ?? null) ? $node->f['props'] : [];
-        $type = (string)($props['type'] ?? '');
-        $content = (string)($props['content'] ?? '');
-        if ($type === $this->config['catchall'] || $this->isUrl($content)) {
-            $type = (string)$this->mediaEmbed->getProviderForUrl($content)?->slug;
-        }
-
-        return !$this->allows($type);
+        return is_array($this->config['providers']);
     }
 
     /**

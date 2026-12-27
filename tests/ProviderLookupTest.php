@@ -178,14 +178,14 @@ class ProviderLookupTest extends TestCase
      */
     public function testLookupsAreKeptInALimitedNumber(): void
     {
-        $client = $this->client(array_fill(0, 102, self::PLAYER));
+        $client = $this->client(array_fill(0, 1002, self::PLAYER));
         $options = TestOptions::from(['extensions' => [new MediaEmbedExtension(new MediaEmbed(httpClient: $client))]]);
         $requests = [];
-        foreach ([...range(0, 100), 100, 0] as $i) {
+        foreach ([...range(0, 1000), 1000, 0] as $i) {
             Carve::render('::media[https://www.screencast.com/t/Hh4ulI' . $i . ']', $options);
             $requests[] = $client->requests;
         }
-        $this->assertSame([101, 101, 102], array_slice($requests, -3));
+        $this->assertSame([1001, 1001, 1002], array_slice($requests, -3));
     }
 
     /**
