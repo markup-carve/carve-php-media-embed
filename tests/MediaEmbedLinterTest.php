@@ -188,16 +188,33 @@ class MediaEmbedLinterTest extends TestCase
     }
 
     /**
-     * A comma ends the keyword as in the core linter (C2-B-215).
+     * The keyword ends at a space or comma (C2-B-215), so both linters must agree on what a comment silences.
      *
      * @return void
      */
-    public function testControlCommentAcceptsAComma(): void
+    public function testControlCommentSeparatorsMatchTheCoreLinter(): void
     {
-        foreach ([' ', ',', ', ', ', other,'] as $separator) {
-            $source = '%% carve-lint-disable-next-line' . $separator . MediaEmbedLinter::RULE_UNRESOLVED . "\n:media[bad]";
-            $this->assertSame([], (new MediaEmbedLinter())->lint($source), $source);
+        $silences = [
+            '%% carve-lint-disable-next-line %s' => true,
+            '%% carve-lint-disable-next-line,%s' => true,
+            '%% carve-lint-disable-next-line, other,%s' => true,
+            "%% carve-lint-disable-next-line\t%s" => false,
+            "%% carve-lint-disable-next-line \t%s" => false,
+            "%% carve-lint-disable-next-line other\t%s" => false,
+            '%%  carve-lint-disable-next-line %s' => false,
+            '%% carve-lint-disable-next-lines %s' => false,
+        ];
+        $core = Carve::lint('[x][nope]');
+        $this->assertNotSame([], $core);
+        $rule = $core[0]->code->value;
+        foreach ($silences as $comment => $silenced) {
+            $own = (new MediaEmbedLinter())->lint(str_replace('%s', MediaEmbedLinter::RULE_UNRESOLVED, $comment) . "\n:media[bad]");
+            $this->assertCount($silenced ? 0 : 1, $own, $comment);
+            $codes = array_map(
+                static fn (Diagnostic $d): string => $d->code->value,
+                Carve::lint(str_replace('%s', $rule, $comment) . "\n[x][nope]"),
+            );
+            $this->assertSame(!$silenced, in_array($rule, $codes, true), $comment);
         }
-        $this->assertCount(1, (new MediaEmbedLinter())->lint("%% carve-lint-disable-next-lines\n:media[bad]"));
     }
 }
