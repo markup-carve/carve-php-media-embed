@@ -73,6 +73,18 @@ class MediaEmbedExtensionTest extends TestCase
     /**
      * @return void
      */
+    public function testInvalidStartKeepsTheUrlTimestamp(): void
+    {
+        $url = ':media[https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=43s]';
+        foreach (['90ss', 's', '9s0', '-90', '90s '] as $start) {
+            $this->assertStringEndsWith('start=43', $this->src($this->convert($url . '{start="' . $start . '"}')), $start);
+        }
+        $this->assertStringEndsWith('start=90', $this->src($this->convert($url . '{start=90s}')));
+    }
+
+    /**
+     * @return void
+     */
     public function testLeafYoutubeRendersAsBlockWithDefaultAndExplicitTitles(): void
     {
         $html = $this->convert('::youtube[dQw4w9WgXcQ]');
