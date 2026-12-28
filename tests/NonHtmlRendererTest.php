@@ -57,6 +57,22 @@ class NonHtmlRendererTest extends TestCase
         );
     }
 
+    public function testMarkdownSeparatesABlockEmbedFromTheNextBlock(): void
+    {
+        $youtube = '[YouTube](//www.youtube.com/embed/abc?wmode=transparent)';
+        $vimeo = '[Vimeo](//player.vimeo.com/video/123?wmode=transparent)';
+        $documents = [
+            "Before\n\n::youtube[abc]\n\nAfter\n" => "Before\n\n" . $youtube . "\n\nAfter\n",
+            "::youtube[abc]\n\n::vimeo[123]\n" => $youtube . "\n\n" . $vimeo . "\n",
+            "> ::youtube[abc]\n>\n> After\n" => '> ' . $youtube . "\n>\n> After\n",
+            "- a\n\n  ::youtube[abc]\n\n  After\n" => "- a\n\n  " . $youtube . "\n\n  After\n",
+            "- ::youtube[abc]\n- b\n" => '- ' . $youtube . "\n- b\n",
+        ];
+        foreach ($documents as $source => $markdown) {
+            $this->assertSame($markdown, $this->write('markdown', $source));
+        }
+    }
+
     public function testUnregisteredExportKeepsCoreFallback(): void
     {
         $extensions = TestOptions::from(['extensions' => [new MediaEmbedExtension()]]);
