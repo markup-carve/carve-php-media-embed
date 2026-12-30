@@ -20,6 +20,7 @@
 
 - The extension keeps the result of a page lookup for a minute, also a failed one, so rendering and linting share one request (#50, #53).
 - Linting documents with many findings and suppression comments is faster (#46).
+- Require carve-php 0.2.4 or later (#54).
 
 ## [0.2.1] - 2026-12-12
 
