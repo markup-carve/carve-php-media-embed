@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-30
+
+### Fixed
+
+- A directive for a provider without an iframe player, such as Flickr, Tumblr, Bluesky or Speaker Deck, no longer aborts the whole document. Its content stays as text, and the linter says why (#50).
+- If a page lookup fails after the directive was claimed, the output keeps a link instead of nothing. With a `providers` list it stays empty, and a provider outside the list is no longer requested (#50).
+- URLs with a username, such as TikTok and Mastodon links, are embedded instead of staying text (#51).
+- `data-carve-source` keeps escapes and writes ids and classes that the shorthand cannot hold as `id="..."` or `class="..."`, so rendering it again gives the same embed (#51).
+- A block embed ends with a blank line in Markdown output. The next heading, list or paragraph used to start on the line of the link (#53).
+- A malformed `start` or `t` value such as `90ss` is ignored. It used to override the timestamp in the URL (#49).
+- `MediaEmbedLinter` also checks captions, admonition titles and citation parts, and reports warnings in source order (#46).
+- `MediaEmbedLinter` reads `carve-lint-*` comments exactly like `Carve::lint()`: a comma may follow the keyword (#46), and a tab next to the keyword or a second space in front of it no longer works (#48).
+- The Spotify example of the guide uses a full URL, because a bare id produces no player (#47).
+
+### Improvements
+
+- The extension keeps the result of a page lookup for a minute, also a failed one, so rendering and linting share one request (#50, #53).
+- Linting documents with many findings and suppression comments is faster (#46).
+
 ## [0.2.1] - 2026-12-12
 
 ### Fixed
