@@ -41,6 +41,7 @@ phpunit.xml.dist export-ignore
 .editorconfig export-ignore
 phpstan.neon export-ignore
 phpcs.xml export-ignore
+renovate.json export-ignore
 .github/ export-ignore
 tests/ export-ignore
 demo/ export-ignore
